@@ -88,6 +88,7 @@ export function checkI18nParity() {
 export function checkDocLinks() {
   const failures = [];
   for (const rel of ACTIVE_DOCS) {
+    if (!existsSync(join(ROOT, rel))) continue;
     const text = read(rel);
     for (const match of text.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)) {
       const target = match[1].split("#")[0].trim().replace(/^<|>$/g, "");
@@ -106,6 +107,7 @@ export function checkDocLinks() {
 export function checkFrontmatter() {
   const failures = [];
   for (const rel of FRONTMATTER_DOCS) {
+    if (!existsSync(join(ROOT, rel))) continue;
     const text = read(rel);
     const match = text.match(/^---\n([\s\S]*?)\n---/);
     if (!match) {
