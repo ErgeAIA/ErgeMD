@@ -6,11 +6,11 @@
 
 IMPORTANT: ErgeMD is a Tauri 2 + React 19 Markdown reader. File IO, encoding detection and DB access live in Rust; pages call hooks, hooks call Tauri invoke. Enforced by `pnpm lint` and `pnpm check:agent-text`.
 At session start, read `docs/agents/project-progress.md`, the latest `DEC-*` in `docs/agents/decision-log.md`, the latest `BUG-*` in `docs/agents/debug-log.md`, and the newest `docs/handoff/`. Restate status and open questions before acting.
-Before code changes, read `docs/ErgeMD-pdr.md` and `docs/agents/decision-log.md` when the change touches product decisions; read `docs/agents/experience/<domain>/` when present.
+Before code changes, read `docs/agents/decision-log.md` when the change touches product decisions; read `docs/agents/experience/<domain>/` when present.
 YOU MUST update `docs/agents/project-progress.md` every session. `AGENTS.md` changes require a same-day `docs/agents/agents-changelog.md` entry; both are checked by `pnpm check:agent-text`.
 YOU MUST work one stage at a time and stop for user validation. Do not claim a fix is verified until the user verifies it.
 Use minimal precise patches only. Never rewrite an entire existing file. Write via SearchReplace/Write tools.
-No new dependencies without justification; pnpm only. Do not modify `.trae/rules/`, `docs/phase/`, CI config, `tsconfig.json`, or `vite.config.ts` without explicit authorization.
+No new dependencies without justification; pnpm only. Do not modify `.trae/`, `docs/phase/`-style phase archives, CI config, `tsconfig.json`, or `vite.config.ts` without explicit authorization.
 Merge to main and push main require explicit authorization. Never force-push, amend, run `rm -rf`, migrate databases, deploy, or edit CI config.
 
 ## Toolchain and commands
@@ -22,7 +22,7 @@ Versions live in `package.json`, `Cargo.toml`, and `.github/workflows/release.ym
 | Area | Requirement |
 | ---- | ----------- |
 | Session docs | Progress → `docs/agents/project-progress.md`; decisions → `docs/agents/decision-log.md`; bugs → `docs/agents/debug-log.md`; handoff → `docs/handoff/handoff-YYYY-MM-DD-*.md`. Append history only. |
-| Naming | One concept, one name; components PascalCase, other files camelCase, Rust commands snake_case, CSS variables kebab-case. `docs/agents/naming-consistency-guide.md` is historical; code types are authority. |
+| Naming | One concept, one name; components PascalCase, other files camelCase, Rust commands snake_case, CSS variables kebab-case. Code types are the naming authority. |
 | Frontend boundary | No direct `invoke` from `src/components/**`; use hooks. No JSX `title`, no DOM drag attributes. Enforced by `pnpm lint`. |
 | Store / query | Never subscribe to a whole Zustand store; query the active markdown body via `queryActiveMarkdownBody()`. |
 | Performance | Use `React.memo`, `useMemo`, `useCallback`; long documents use `@tanstack/react-virtual`. |
@@ -35,7 +35,7 @@ Versions live in `package.json`, `Cargo.toml`, and `.github/workflows/release.ym
 
 ## References
 
-Start from `docs/agents/project-progress.md` for status and `docs/agents/decision-log.md` for current decisions. Historical specs in `docs/phase/`, `docs/agents/TECH-SPEC.md`, `docs/ErgeMD-pdr.md`, and `.trae/specs/current-project-spec.md` are read-only context; code and the latest DEC win.
+Start from `docs/agents/project-progress.md` for status and `docs/agents/decision-log.md` for current decisions. Historical rationale lives in the logs and experience docs; code and the latest DEC win.
 
 ## Self-Maintenance
 

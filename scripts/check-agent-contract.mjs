@@ -18,10 +18,8 @@ export const BASELINES = Object.freeze({
 
 const ACTIVE_DOCS = Object.freeze([
   "AGENTS.md",
-  "PRODUCT.md",
   "DESIGN.md",
   "docs/theme-token-contract-design.md",
-  "docs/agents/project-overview.md",
   "docs/agents/audit/agent-text-audit-2026-12-08.md",
 ]);
 

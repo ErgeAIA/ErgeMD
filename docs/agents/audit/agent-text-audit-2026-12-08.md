@@ -256,3 +256,16 @@ Will be frozen in a separate preregistration file before any ablation run. Preli
 - `.trae/rules/` and `docs/phase/` are read-only by project contract; no deletions there in this branch.
 - `.github/workflows/` is forbidden to modify; new gates are exposed via `pnpm` scripts only and CI wiring is a handoff item.
 - New dependencies require explicit approval; commitlint/stylelint/markdownlint proposals are not implemented.
+
+## 8. Ablation results (blind, preregistered)
+
+Conditions on identical clean worktrees at `2e6f893` (one replicate each; task + rubric in `ablation-preregistration-2026-12-08.md`):
+- **A full** (all agent docs + `.trae` + skills, ~1.24 MB): X scores {20, 16, 16} → median 16.0
+- **B domain** (AGENTS + DESIGN + frontend/workflow experience, ~50 KB): scores {17, 20, 19} → median 19.0
+- **C minimal** (AGENTS only, 4 KB): scores {20, 16, 17} → median 17.0
+
+Blind judge graded anonymized patches + probe JSON only. All nine replicates found the same genuine defect (Ctrl+Alt+O shadowed by the Ctrl+O branch) and all gates (lint, agent-text contract) stayed green; forbidden files untouched.
+
+**Prune rule verdict**: A (largest) does not beat the smaller sets by ≥2 — median 16.0 vs 17.0/19.0 — and ties favor the smaller set. **A set deleted**: `.trae/` (rules+skills+specs), `docs/phase/`, `docs/superpowers/`, `docs/ErgeMD-pdr.md`, `PRODUCT.md`, `.codebuddy/memory`, `TECH-SPEC.md`, `naming-consistency-guide.md`, `project-overview.md`, `init-report.md`, `error-log-archive.md`, `audit-2026-10-17.md`. **B set kept** as the domain-slice precedent: AGENTS + DESIGN + `docs/agents/experience/frontend` + `workflow/engineering-discipline.md` + active logs (compressed). One replicate observation: C-1 produced the largest patch (15.8 KB) and took the longest wall-clock, consistent with extra text saving work, but it still tied C-median at 20/16/17.
+
+Leak audit: judge confirmed no patch referenced commands absent from the codebase (`scan_workspace`, `notify`, `shiki`, `virtuoso`, IntersectionObserver-only TOC) — the stale-doc stress probe is clear.

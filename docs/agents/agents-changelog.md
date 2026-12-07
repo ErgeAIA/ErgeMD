@@ -10,6 +10,13 @@ description: >
 
 # AGENTS.md Changelog
 
+## 2026-12-08 消融裁决与历史段压缩（DEC-053 收口）
+
+- `<Permissions「.trae/rules/ 与 docs/phase/ 只读」> → drop → <.trae/ 与 docs/phase/ 全部删除（盲测判负）；禁改清单改写为 .trae/ 与阶段档案>`
+- `<Permissions「改码前先读 docs/ErgeMD-pdr.md」> → drop → <PDR 删除；产品决策以 docs/agents/decision-log.md 为唯一规范源>`
+- `<References 十四条指针> → drop → <三条指针（progress / decision-log / handoff）；TECH-SPEC、naming-consistency-guide、project-overview、init-report、error-log-archive 删除>`
+- `<三日志历史段> → compress → <DEC-002~030、BUG-001~058、2026-11-21 前流水压为指针段；明细走 git 历史，只追加约定由 changelog 台账延续>`
+
 ## 2026-12-08 Agent-facing 文本审计（DEC-053）
 
 - `<AGENTS.md Permissions/Toolchain/Commands/Conventions/References/Self-Maintenance 共 9463 B，64 条主张>` → update → `<4005 B；R 类表格改指 package.json/Cargo.toml，M 类改指 pnpm check:agent-text / lint，J 类压成 11 行；新增 scripts/check-agent-contract.mjs 与其 5 条 node:test>`
