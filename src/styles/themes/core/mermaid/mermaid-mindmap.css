@@ -40,9 +40,9 @@ ErgeMD 主题系统 - mermaid-mindmap.css
   --mermaid-mindmap-l4-text: var(--chart-text-on-fill-4);
 
   /* === Mindmap 节点背景序列（→ mermaid cScale0..11，与上方 center / l1..l3 同索引）===
-     注意：注释内禁止出现星斜杠序列——本例曾因「l*/center」的星斜杠让注释提前闭合，
-     解析器随即将下方 branch-0 声明当作垃圾吞掉（恢复到下一个分号），造成该默认
-     映射静默失效 */
+     注意：注释内禁止出现「星 + 斜杠」字符序列——历史上注释正文引用过该序列本身，
+     导致注释提前闭合、branch-0 声明被当作垃圾吞掉（恢复到下一个分号），
+     该默认映射静默失效。引用此类序列时必须改写为文字描述，不得原样引用。 */
   --mermaid-mindmap-branch-0: var(--chart-fill-0);
   --mermaid-mindmap-branch-1: var(--chart-fill-1);
   --mermaid-mindmap-branch-2: var(--chart-fill-2);

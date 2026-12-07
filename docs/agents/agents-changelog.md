@@ -2,13 +2,21 @@
 title: AGENTS.md Changelog
 type: agents-changelog
 project: ErgeMD
-updated: 2026-10-23
+updated: 2026-12-08
 description: >
   AGENTS.md 的变更记录，AGENTS.md 每改动一次就追加一行，不随日常开发更新。
   只追加，不删除或改写历史。AI 在本文件新增或修改任何条目后，必须同步更新 frontmatter 的 updated 字段为当日日期（YYYY-MM-DD）。
 ---
 
 # AGENTS.md Changelog
+
+## 2026-12-08 Agent-facing 文本审计（DEC-053）
+
+- `<AGENTS.md Permissions/Toolchain/Commands/Conventions/References/Self-Maintenance 共 9463 B，64 条主张>` → update → `<4005 B；R 类表格改指 package.json/Cargo.toml，M 类改指 pnpm check:agent-text / lint，J 类压成 11 行；新增 scripts/check-agent-contract.mjs 与其 5 条 node:test>`
+- `<AGENTS.md「禁合成事件 stopPropagation」「页面组件不经 invoke」「禁 JSX title / DOM drag」>` → enforce → `<ESLint no-alert + no-restricted-syntax；既有 54 处 stopPropagation / 11 处组件 invoke / 8 处非 transform-opacity 动画改为 ratchet 上限，检查脚本只拦增量>`
+- `<docs/agents/project-overview.md 六条死链>` → drop → `<删除 ConfigLevelSelector / 四个未实现的 Obsidian 组件 / generateExportHtml 索引行；链接检查纳入 check:agent-text>`
+
+---
 
 ## 2026-10-18 Git 授权规则放宽（用户指示）
 

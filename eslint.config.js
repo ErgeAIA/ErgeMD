@@ -20,6 +20,14 @@ export default tseslint.config(
       ],
       "@typescript-eslint/no-explicit-any": "warn",
       "no-console": ["warn", { allow: ["warn", "error"] }],
+      "no-alert": "error",
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name=/^(title|onDragEnter|onDragOver|onDragLeave|onDrop)$/]",
+          message: "Use data-hint for tooltips and Tauri onDragDropEvent for file drops.",
+        },
+      ],
     },
   },
   {

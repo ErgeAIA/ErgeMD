@@ -2,7 +2,7 @@
 title: Decision Log
 type: decision-log
 project: ErgeMD
-updated: 2026-11-21
+updated: 2026-12-08
 priority: higher-than-prd
 description: >
   开发过程决策日志，优先级高于 PRD；冲突时以本文件最新条目为准并回写 PRD/ADR。
@@ -15,6 +15,16 @@ description: >
 > **优先级高于 PRD**：冲突时以本文件最新决策为准，并回写 PRD/ADR。
 > 格式：`## DEC-NNN: 标题`，新条目置顶，NNN 三位递增。
 > 字段：`- **日期**：` / `- **背景**：` / `- **决策**：` / `- **验证**：`
+
+---
+
+## DEC-053: 把 agent-facing 文本收缩为可执行门禁
+
+- **日期**：2026-12-08
+- **背景**：审计 66 个在范围内文件共 1,131,955 B、842 个主张组，其中 R 233 / M 278 / J 331。AGENTS.md 自身 64 条中 41 条可机械执行；代码已强制 IPC ≤1000 与主题生成物一致性，但 54 处合成 `stopPropagation`、11 处组件层 `invoke`、8 处非 transform/opacity 动画与文本禁令并存。`.trae/rules/`、`docs/phase/`、CI 配置受项目规则保护，不能直接改。
+- **决策**：① 新增 `scripts/check-agent-contract.mjs` 与 5 条 `node:test`，无新依赖，覆盖 pnpm 唯一、i18n 键集全等、活跃文档相对链接、核心文档 frontmatter 日期、三项 ratchet 上限；② ESLint 增加 `no-alert` 与 JSX `title`/DOM drag 属性禁令，并修复唯一一处 `alert`；③ `AGENTS.md` 从 9,463 B 压到 4,005 B，工具版本/命令表指向 manifest，机械条款指向门禁，仅保留判断与路由；④ 不修改 CI 配置，门禁以 `pnpm check:agent-text` / `pnpm test:agent-contract` 暴露，CI 接线列为待授权交接；⑤ 剩余 J 类文本先进入盲测消融，再按预注册规则删除失败项。
+- **验证**：`pnpm check:agent-text` 通过；`pnpm test:agent-contract` 5/5 通过；`pnpm lint` 0 error（47 存量 warning）。`pnpm test` 与 `pnpm build` 待本阶段收口前复跑。`.trae/rules/` 与 `docs/phase/` 因项目规则冻结，未删除其死文本。
+- **已知取舍**：ratchet 只拦增量，不一次性清理全部存量违规——一次性修 54 处事件传播会越过本次"文本→门禁"范围，且需独立行为回归；CI 未接线，故门禁目前依赖本地/CI 调用方主动执行。
 
 ---
 

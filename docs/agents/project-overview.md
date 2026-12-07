@@ -99,7 +99,6 @@ src-tauri/
 | 进度条         | [components/common/ProgressBar.tsx](./src/components/common/ProgressBar.tsx)                     |
 | Toast 通知     | [components/common/Toast.tsx](./src/components/common/Toast.tsx)                                 |
 | 自动更新检测   | [components/common/UpdateChecker.tsx](./src/components/common/UpdateChecker.tsx)                 |
-| 配置级别选择器 | [components/settings/ConfigLevelSelector.tsx](./src/components/settings/ConfigLevelSelector.tsx) |
 | 传送门         | [components/Portal.tsx](./src/components/Portal.tsx)                                             |
 
 ### Obsidian 扩展
@@ -107,11 +106,7 @@ src-tauri/
 | 功能               | 文件                                                                                             |
 | ------------------ | ------------------------------------------------------------------------------------------------ |
 | Callout 提示框     | [components/obsidian/ObsidianCallout.tsx](./src/components/obsidian/ObsidianCallout.tsx)         |
-| Wikilink 内链      | [components/obsidian/ObsidianWikilink.tsx](./src/components/obsidian/ObsidianWikilink.tsx)       |
-| Embed 嵌入         | [components/obsidian/ObsidianEmbed.tsx](./src/components/obsidian/ObsidianEmbed.tsx)             |
 | Frontmatter 元数据 | [components/obsidian/ObsidianFrontmatter.tsx](./src/components/obsidian/ObsidianFrontmatter.tsx) |
-| 高亮               | [components/obsidian/ObsidianHighlight.tsx](./src/components/obsidian/ObsidianHighlight.tsx)     |
-| 块 ID              | [components/obsidian/ObsidianBlockId.tsx](./src/components/obsidian/ObsidianBlockId.tsx)         |
 | 语法检测器         | [components/obsidian/detectors.ts](./src/components/obsidian/detectors.ts)                       |
 | 模块入口           | [components/obsidian/index.ts](./src/components/obsidian/index.ts)                               |
 | 按需加载 Hook      | [components/obsidian/useObsidianModule.tsx](./src/components/obsidian/useObsidianModule.tsx)     |
@@ -152,7 +147,6 @@ src-tauri/
 | 导出入口         | [utils/export.ts](./src/utils/export.ts)                         |
 | Word 导出        | [utils/exportDocx.ts](./src/utils/exportDocx.ts)                 |
 | PDF 导出         | [utils/exportPdf.ts](./src/utils/exportPdf.ts)                   |
-| 导出 HTML 生成器 | [utils/generateExportHtml.ts](./src/utils/generateExportHtml.ts) |
 | 阅读器配置       | [config/readerConfig.ts](./src/config/readerConfig.ts)           |
 | 类型定义         | [types/index.ts](./src/types/index.ts)                           |
 | Block 类型       | [types/markdownBlock.ts](./src/types/markdownBlock.ts)           |
