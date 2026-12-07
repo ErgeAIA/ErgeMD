@@ -2,7 +2,7 @@
 title: Project Progress
 type: project-progress
 project: ErgeMD
-updated: 2026-11-21
+updated: 2026-12-08
 description: >
   项目开发进度实时记录：阶段、分支、代码状态、最近进展。每次会话更新。
   AI 在本文件新增进展或修改当前状态后，必须同步更新 frontmatter 的 updated 字段为当日日期（YYYY-MM-DD）。
@@ -17,10 +17,11 @@ description: >
 
 ## 当前状态
 
-- **当前分支**：main（v0.7.1 已发布）
+- **当前分支**：docs/agent-text-audit（v0.7.1 已发布；本分支为 agent-facing 文本审计，未合并）
 - **阶段**：v0.7.1 为当前线上版本（2026-11-21 发布）
 - **代码**：已有完整可运行代码（Tauri 2 + React 19，v0.7.1；codegraph 索引 112 文件）
 - **工具链**：pnpm@11.16.0 / Node 22（CI）/ Rust stable（CI）/ vitest 3.2.7
+- 2026-12-08 Agent-facing 文本审计阶段 1（只读清单已完成）：在分支 `docs/agent-text-audit` 建立基线；66 个在范围内文件共 1,131,955 B。842 个主张组分类为 R 233 / M 278 / J 331。新增 `docs/agents/audit/agent-text-audit-2026-12-08.md`，逐文件字节表、主张级分类、16 条高风险陈旧口径、5 处机械缺陷已落盘。已核实 `MAX_DIR_ENTRIES=1000` 在代码中强制；同时确认 54 处合成事件 `stopPropagation`、16 处组件层 `invoke` 与文档禁令冲突。`.trae/rules/` 与 `docs/phase/` 因项目规则禁止修改，未做删除；CI 配置同样禁止修改，门禁将以本地脚本/测试交付。下一阶段：把可机械执行条款落成无新依赖的脚本与测试，再删除允许范围内的死文本
 - 2026-11-21 浮层表面二次修订（DEC-052 修订，提交 `611ddfe`，已 `--no-ff` 合入 main `cb792d9` 并双推、子分支已删）：首版按品牌色相染色，实机后用户反馈「颜色不对」——夜灯弹窗成明显橙棕 `#36251f`，与代码块中性暖灰脱节。改为**以 `canvas.code` 为基准**：明度 +0.03、色相/彩度沿用 code（不额外染色）、并保证高于画布 ≥0.02（浮层须浮起）。结果：夜灯 `#36251f → #28241f`（中性暖灰）、aurora 族 `#20323b → #33333d`（中性）、晨光 `#fff8f4 → #fef9ef`。门禁：theme:generate:check 14 一致 / vitest 390 / lint 0 error / build 通过；无头 Edge 实测 9 套：浮层均介于 code 与 reader 之间偏亮，层次正确。CHANGELOG `[Unreleased]` 已补记（优化 1 + 修复 1）
 - 2026-11-21 浮层表面主题化（DEC-052 / BUG-085，提交 `c8380a1`，已 `--no-ff` 合入 main `355d004` 并双推、子分支已删）：用户报快捷键弹窗底色「太灰」。取证——弹窗消费 `--bg-secondary`（15 处浮层共用），14 套里 13 套该值是中性灰（C\*≤0.020、色相卡 285°），ThemeVault 标 `fallback: true`「继承 dark-base」，从未按主题派生；另发现夜灯 4.03 / Solarized Light 4.40 的弹窗内 12px `--text-muted` **改前就已破 4.5**。参数扫描确认提亮（muted 掉到 3.3–3.8）与下沉（与侧栏 dE 仅 1.5–2.3）均不可行，改为「保持明度 + 取品牌色相 + 彩度 0.028/0.012，monochrome 保持纯灰」；`--text-muted` 调校基准由「画布」改为「画布与浮层中更不利者」。14 套重生成，diff 每套仅 `bg-secondary`/`bg-primary`/（两套）`text-muted` 三行；新增门禁「浮层表面上的小字 ≥4.5」14 条并注入回归实测可抓红。门禁：theme:generate:check 14 一致 / vitest 390 / lint 0 error(47 存量) / build 通过；无头 Edge 读真实构建 CSS 实测 9 套主题：浮层 vs 遮罩 1.27–3.48、小字 4.54–4.85、WCAG 亮度变化 −5.1%…+5.3%
 - 2026-11-21 发布 v0.7.1 并验证（`40aff98` + tag `v0.7.1`，双平台已推）：本轮内容 = 外壳三处观感微调（顶栏文件名 13px、代码块语言标签 12px 内缩圆角、夜灯代码块底色下沉）+ 两处修复（文件关联冷启动竞态 BUG-084、Word 导出文件名）。CI run 44895715958 全绿（purge / lint+test / 三平台 build / publish-updater / cleanup-caches）；GitHub Release `ErgeMD v0.7.1` 9 产物齐全（portable.zip / setup.exe + zip / dmg + zip / AppImage + zip / deb + zip）；updates-dist 镜像 `ergemd-v0.7.1` 9 文件（3 更新包 + 各自 .sig + portable / dmg / deb）；`ergemd/updates.json` 顶层 `version: 0.7.1`，三平台（windows-x86_64 / darwin-aarch64 / linux-x86_64）URL 与签名齐全。已装客户端下次启动检查即可收到更新。发版决策（不询问用户）：CHANGELOG 必记（用户可见修复），版本取 patch 0.7.1
