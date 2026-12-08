@@ -1,7 +1,7 @@
 # frontend 域 — React 19 + TypeScript + CSS
 
 > 技术栈前提：React 19 + TypeScript + Zustand 5 + Tailwind v4 + CSS 变量主题体系。
-> 条目清单见 [react-patterns.md](./react-patterns.md) 与 [css-layout.md](./css-layout.md)。
+> 条目清单见 [react-patterns.md](./react-patterns.md)。
 
 | # | 标题 | 级别 | 文件 |
 |---|---|---|---|
@@ -11,7 +11,7 @@
 | F4 | hooks 依赖与状态更新性能 | 🟡 | react-patterns.md |
 | F5 | 内联样式不响应 CSS 变量 | 🔴 | react-patterns.md |
 | F6 | Portal / 渲染器 hooks / persist merge | 🟡 | react-patterns.md |
-| F7 | flex 滚动、zIndex 层级、Tailwind 迁移 | 🟢 | css-layout.md |
+| F7 | flex 滚动、zIndex 层级、Tailwind 迁移 | 🟢 | react-patterns.md |
 | F8 | token 消费完整性门禁 | 🔴 | theme-tokens.md |
 | F9 | 派生色按对比度调校到阈值边界 | 🟡 | theme-tokens.md |
 | F10 | 主题存在理由优先于机制统一 | 🟡 | theme-tokens.md |

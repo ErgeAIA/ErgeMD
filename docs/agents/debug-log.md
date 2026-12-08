@@ -2,7 +2,7 @@
 title: Debug Log
 type: debug-log
 project: ErgeMD
-updated: 2026-11-21
+updated: 2026-12-08
 description: >
   反复调试的 bug 追加记录，优先级与实现事实对齐。只追加，不删除或改写历史。
   AI 在本文件新增或修改任何条目后，必须同步更新 frontmatter 的 updated 字段为当日日期（YYYY-MM-DD）。
@@ -18,7 +18,8 @@ description: >
 
 ## 2026-10-17 历史同步 — 自 docs/.ai/ERROR_LOG.md（53 节）与 context-handover 事故表
 
-> 本文件是唯一活跃 bug 记录；规则已进 AGENTS.md 的在此只留指针，不重复规则本体。历史条目（BUG-001~058）见 git 历史。
+> 本文件是唯一活跃 bug 记录；规则已进 AGENTS.md 的在此只留指针，不重复规则本体。
+> 2026-12-08 起历史段（BUG-001~058）压缩为指针，明细走 git 历史；对本次压缩的台账见 docs/agents/agents-changelog.md。
 
 ## 2026-10 历史同步：BUG-001 ~ BUG-058 已归档（教训已蒸馏进 docs/agents/experience/ 与 AGENTS.md 门禁；明细见 git 历史）
 
@@ -270,3 +271,12 @@ description: >
 - **修复**：见 DEC-052——生成器派生浮层（保持明度、取品牌色相、彩度 0.028/0.012，monochrome 保持纯灰）；`--text-muted` 改为对「画布与浮层」双基准调校。
 - **验证**：新增门禁「浮层表面上的小字 ≥4.5」14 条并实测可抓红；vitest 390/390、`theme:generate:check` 14 套一致、lint 0 error、build 通过；无头 Edge 实测 9 套主题浮层 vs 遮罩 1.27–3.48、小字 4.54–4.85、亮度变化 ≤5%。**实机观感待用户验收**。
 - **教训**：① 一个 token 的「校验基准」必须覆盖它的**全部**落地背景——只按画布校验，换到浮层就破线，而门禁全绿掩盖了缺陷；② 「继承基线」的 fallback 值不等于设计过的值，凡标 `fallback: true` 的 token 都应视为「尚未设计」，改主题时优先审这些；③ 治「发灰」先看彩度与色相，不要先动明度——明度一动，小字对比度立刻成为约束瓶颈。
+
+## BUG-086: 广告快捷键 Ctrl+Alt+O 被打开文件分支遮蔽（键盘无法打开文件夹）
+
+- **日期**：2026-12-08（agent-text 盲测消融 9 复刻全部独立发现；同分支修复）
+- **现象**：`SHORTCUT_GROUPS` 广告 `Ctrl+Alt+O` 为「打开文件夹」，实际触发的是打开文件选择器；键盘上打开文件夹功能不可达。
+- **根因**：`useKeyboardShortcuts.ts:133` 的 Ctrl+O 分支条件为 `ctrl && isOKey && !e.shiftKey`，未排除 `altKey`，先于 `:140` 的 Ctrl+Alt+O 分支命中并 return，文件夹分支不可达。
+- **修复**：条件补 `&& !e.altKey`；`src/hooks/useKeyboardShortcuts.gap.test.ts` 固化回归（23 用例），KNOWN_UNHANDLED 集合驱动断言方向——已知缺陷记缺陷路由，修复后翻红提示摘除。
+- **验证**：修复前 gap 测试 22/23（缺陷用例断言坏路由通过、正向断言红）；修复后 23/23 全绿；tsc 干净。
+- **教训**：快捷键广告面（config）与实现面（hook）之间必须有行为级回归测试兜底——三个独立复刻从零推导出同一根因，证明该缺陷对任何无先验上下文的 agent 都是可发现的；发现成本低，但缺测试时它静默存在了多个版本。

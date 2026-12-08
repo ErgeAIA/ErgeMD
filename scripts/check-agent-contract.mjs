@@ -1,5 +1,5 @@
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
-import { join, dirname, resolve } from "node:path";
+import { join, dirname, resolve, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -20,7 +20,25 @@ const ACTIVE_DOCS = Object.freeze([
   "AGENTS.md",
   "DESIGN.md",
   "docs/theme-token-contract-design.md",
+  "docs/agents/project-progress.md",
+  "docs/agents/decision-log.md",
+  "docs/agents/debug-log.md",
+  "docs/agents/agents-changelog.md",
   "docs/agents/audit/agent-text-audit-2026-12-08.md",
+  "docs/agents/audit/ablation-preregistration-2026-12-08.md",
+  "docs/agents/experience/README.md",
+  "docs/agents/experience/frontend/README.md",
+  "docs/agents/experience/frontend/interaction.md",
+  "docs/agents/experience/frontend/react-patterns.md",
+  "docs/agents/experience/frontend/theme-tokens.md",
+  "docs/agents/experience/markdown/README.md",
+  "docs/agents/experience/markdown/render-export.md",
+  "docs/agents/experience/mermaid/README.md",
+  "docs/agents/experience/mermaid/theme-variables.md",
+  "docs/agents/experience/tauri/README.md",
+  "docs/agents/experience/tauri/desktop-runtime.md",
+  "docs/agents/experience/workflow/README.md",
+  "docs/agents/experience/workflow/engineering-discipline.md",
 ]);
 
 const FRONTMATTER_DOCS = Object.freeze([
@@ -28,9 +46,8 @@ const FRONTMATTER_DOCS = Object.freeze([
   "docs/agents/decision-log.md",
   "docs/agents/debug-log.md",
   "docs/agents/agents-changelog.md",
-  "docs/agents/audit/audit-2026-10-17.md",
   "docs/agents/audit/agent-text-audit-2026-12-08.md",
-  "docs/handoff/handoff-2026-11-19-sidebar-folder.md",
+  "docs/agents/audit/ablation-preregistration-2026-12-08.md",
 ]);
 
 export function walk(dir, extensions) {
@@ -152,19 +169,34 @@ export function countRatchets() {
 // BUG-077 twice-bit this project: a `/*`-style comment body that itself contains
 // the star-slash sequence closes early and silently swallows the next declaration.
 // Also, CJK prose outside comments in CSS is a parse hazard for the same family.
+// Detection uses comment/`*/` balance over the ORIGINAL text: a comment whose
+// body contains `*/` closes early, so the naive per-match body check misses it.
 export function checkCssCommentHygiene() {
   const failures = [];
   for (const file of walk(join(ROOT, "src", "styles"), [".css"])) {
-    const rel = file.split("ErgeMD")[1]?.replace(/^[\\/]/, "") ?? file;
+    const rel = relative(ROOT, file).split("\\").join("/");
     const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-    const commentPattern = /\/\*[\s\S]*?\*\//g;
-    for (const match of text.matchAll(commentPattern)) {
-      const inner = match[0].slice(2, -2);
-      if (inner.includes("/*")) {
-        const line = text.slice(0, match.index).split("\n").length;
-        failures.push(`${rel}:${line} nested /* inside CSS comment`);
+    let open = 0;
+    for (const match of text.matchAll(/\/\*|\*\//g)) {
+      if (match[0] === "/*") {
+        open += 1;
+        if (open > 1) {
+          const line = text.slice(0, match.index).split("\n").length;
+          failures.push(`${rel}:${line} /* inside an already-open CSS comment`);
+          open = 1; // resync so one broken comment does not cascade
+        }
+      } else {
+        if (open === 0) {
+          const line = text.slice(0, match.index).split("\n").length;
+          failures.push(`${rel}:${line} */ without a matching /*`);
+        }
+        open = Math.max(0, open - 1);
       }
     }
+    if (open !== 0) {
+      failures.push(`${rel}: unterminated CSS comment (${open} open)`);
+    }
+    const commentPattern = /\/\*[\s\S]*?\*\//g;
     const outside = text.replace(commentPattern, " ");
     const cjk = outside.match(/[\u3000-\u9fff\uff01-\uffee]/);
     if (cjk) {

@@ -34,14 +34,14 @@
 - **Why**：虚构变更的提交信息污染历史；「应该可以」式断言会让用户跳过真实验证，把 Bug 留到线上。
 - **How**：commit 前看 diff；交付前列未验证项；让用户本地验证作为闭环。
 - **反例**：`chore: update files` 式提交；没跑测试就说「已修复」（用户后续实测才发现问题）。
-- **事实源**：`.trae/rules/git-commit-message.md`；`execution-audit.md`；AGENTS.md Conventions
+- **事实源**：AGENTS.md Conventions（提交信息与未验证声明）
 
 ## W5: 命名一致性与双平台推送 🟢
 
 - **主张**：① 一个概念一个名字——建立命名字典并全局遵守（本项目：`TabInfo`/`TocItem`/`ThemeMode`；`useFileStore`/`useReaderStore`/`useSettingsStore`；跨语言字段显式映射 `user_id ↔ userId`）；② 本项目双托管 GitHub + Gitee，每次 push 与 tag 必须双平台同步；tag 严格 `v{x.y.z}` 且与三处版本号一致，仅文档/重构未升版本则不打 tag。
 - **适用**：① 通用（多 AI/多开发者协作的项目尤其）；② 仅本项目的仓库配置，换项目替换 remote 与规则。
 - **Why**：同义词漂移让搜索与重构失效；单平台推送导致另一平台 release 工作流不触发或用户找不到版本。
-- **How**：命名先查 `docs/agents/naming-consistency-guide.md` 字典；推送用 `git push origin main; git push gitee main`。
+- **How**：命名以代码类型为权威（`src/types`、stores 与 Rust 签名）；推送用 `git push origin main; git push gitee main`。
 - **反例**：`Tab`/`TabInfo` 混用；tag 只推了 GitHub，Gitee 用户找不到新版本。
 - **事实源**：DEC-030；AGENTS.md Conventions
 

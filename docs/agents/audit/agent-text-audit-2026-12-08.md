@@ -251,6 +251,8 @@ At byte level, roughly **70–75% is R or historical**, **15–20% is mechanical
 
 Will be frozen in a separate preregistration file before any ablation run. Preliminary rule: **drop the larger text set unless its median score beats the smaller set by ≥2.0 points on a 20-point rubric and it has no more stress-test failures across three replicates. Ties favor the smaller set.** The judge sees only anonymized patches and probe outputs.
 
+- 2026-12-08 补记：§7 为消融前快照，其中「未删除/CI 待授权」已被 §8 裁决与用户授权（CI 已接线）取代；计数口径：ratchet 以本脚本的 regex 统计（54/11/8），与 §5 手工清点（16/6）口径不同。
+
 ## 7. Known blockers
 
 - `.trae/rules/` and `docs/phase/` are read-only by project contract; no deletions there in this branch.

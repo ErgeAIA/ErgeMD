@@ -12,6 +12,7 @@ description: >
 # Decision Log
 
 > 做出重要技术选择时在此追加记录。只追加，不删除或改写历史。
+> 2026-12-08 起历史段（DEC-002~030）压缩为指针，明细走 git 历史；台账见 docs/agents/agents-changelog.md。
 > **冲突时以本文件最新决策为准**。
 > 格式：`## DEC-NNN: 标题`，新条目置顶，NNN 三位递增。
 > 字段：`- **日期**：` / `- **背景**：` / `- **决策**：` / `- **验证**：`
@@ -25,6 +26,8 @@ description: >
 - **决策**：① 新增 `scripts/check-agent-contract.mjs` 与 5 条 `node:test`，无新依赖，覆盖 pnpm 唯一、i18n 键集全等、活跃文档相对链接、核心文档 frontmatter 日期、三项 ratchet 上限；② ESLint 增加 `no-alert` 与 JSX `title`/DOM drag 属性禁令，并修复唯一一处 `alert`；③ `AGENTS.md` 从 9,463 B 压到 4,005 B，工具版本/命令表指向 manifest，机械条款指向门禁，仅保留判断与路由；④ 不修改 CI 配置，门禁以 `pnpm check:agent-text` / `pnpm test:agent-contract` 暴露，CI 接线列为待授权交接；⑤ 剩余 J 类文本先进入盲测消融，再按预注册规则删除失败项。
 - **验证**：`pnpm check:agent-text` 通过；`pnpm test:agent-contract` 5/5 通过；`pnpm lint` 0 error（47 存量 warning）。`pnpm test` 与 `pnpm build` 待本阶段收口前复跑。`.trae/rules/` 与 `docs/phase/` 因项目规则冻结，未删除其死文本。
 - **已知取舍**：ratchet 只拦增量，不一次性清理全部存量违规——一次性修 54 处事件传播会越过本次"文本→门禁"范围，且需独立行为回归；CI 未接线，故门禁目前依赖本地/CI 调用方主动执行。
+- **CI 授权（2026-12-08 补记）**：用户在合并授权中明确「CI也授权给你」，`release.yml` test 作业已加 `pnpm check:agent-text` 与 `pnpm test:agent-contract` 两步；与上句「不修改 CI 配置」的旧取舍一并作废。
+- **顺带修复（2026-12-08 补记）**：消融九复刻共同发现的 `Ctrl+Alt+O` 遮蔽缺陷（BUG-086）按用户「有利则做」口径直接修复并固化回归测试，详见 debug-log。
 - **消融裁决（2026-12-08 补记）**：盲评 9 复刻（A 全量 ~1.24 MB / B 领域 ~50 KB / C 仅 AGENTS），中位分 A 16.0 / B 19.0 / C 17.0；预注册规则判 A 出局，已删除 `.trae/`、`docs/phase/`、`docs/superpowers/`、PDR、PRODUCT、`.codebuddy/memory`、TECH-SPEC、naming-consistency-guide、project-overview、init-report、error-log-archive、audit-2026-10-17；B 切片保留为领域文档范式。九个复刻独立发现同一真实缺陷 `Ctrl+Alt+O` 被 `Ctrl+O` 分支遮蔽，已固化为 `src/hooks/useKeyboardShortcuts.gap.test.ts`（24 用例）。进度/决策/调试三日志的历史段压缩为指针，明细走 git 历史。
 
 ---

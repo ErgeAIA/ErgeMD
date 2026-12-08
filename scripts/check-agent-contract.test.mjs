@@ -10,8 +10,14 @@ import {
   countRatchets,
 } from "./check-agent-contract.mjs";
 
-test("ratchet baselines match the audited tree", () => {
-  assert.deepEqual(countRatchets(), BASELINES);
+test("ratchet counts stay at or below the audited baselines", () => {
+  const counts = countRatchets();
+  for (const [name, baseline] of Object.entries(BASELINES)) {
+    assert.ok(
+      counts[name] <= baseline,
+      `${name}: ${counts[name]} exceeds baseline ${baseline}`,
+    );
+  }
 });
 
 test("active agent docs contain no dead relative links", () => {

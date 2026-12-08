@@ -1,6 +1,6 @@
 # workflow 域 — 工程纪律与 AI 协作
 
-> 适用于人机协作开发流程；与 `.trae/rules/`、`AGENTS.md` 同源，此处收可复用的通用纪律。
+> 适用于人机协作开发流程；与 `AGENTS.md` 同源，此处收可复用的通用纪律。
 > 条目清单见 [engineering-discipline.md](./engineering-discipline.md)。
 
 | # | 标题 | 级别 |
