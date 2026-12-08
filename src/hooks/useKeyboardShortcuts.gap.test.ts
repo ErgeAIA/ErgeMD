@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { parseStubKeys, STUB_EXCLUDED_KEYS } from "../../tests/shortcuts-stub";
 import { SHORTCUT_GROUPS } from "@/config/shortcuts";
 
@@ -125,4 +126,75 @@ describe("advertised keyboard shortcuts are handled by useKeyboardShortcuts", ()
     // assertion honest by requiring at least the wiring to be present.
     return typeof useKeyboardShortcuts === "function";
   }
+
+  // The stub excludes wheel gestures and F11 from the discrete-key table;
+  // these tests cover their advertised contracts behaviorally.
+
+  it("F11 reaches the fullscreen toggle", () => {
+    renderHook(() => useKeyboardShortcuts(handlers));
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "F11", bubbles: true }));
+    expect(handlers.onToggleFullscreen).toHaveBeenCalledTimes(1);
+  });
+
+  it("Ctrl+wheel steps the font size within 12–32 by 1", () => {
+    const { updateReadingSettings } = useSettingsStore.getState();
+    const spy = vi.spyOn(useSettingsStore.getState(), "updateReadingSettings");
+    try {
+      useSettingsStore.setState({ readingSettings: { ...useSettingsStore.getState().readingSettings, fontSize: 16 } });
+      renderHook(() => useKeyboardShortcuts(handlers));
+      // wheel down (deltaY > 0) shrinks the font by one step
+      document.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: 100, bubbles: true, cancelable: true }));
+      expect(spy).toHaveBeenCalledWith({ fontSize: 15 });
+      // wheel up grows it back
+      spy.mockClear();
+      document.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true }));
+      expect(spy).toHaveBeenCalledWith({ fontSize: 16 });
+    } finally {
+      updateReadingSettings({ fontSize: 16 });
+      spy.mockRestore();
+    }
+  });
+
+  it("Ctrl+wheel respects the 12px floor", () => {
+    useSettingsStore.setState({ readingSettings: { ...useSettingsStore.getState().readingSettings, fontSize: 12 } });
+    const spy = vi.spyOn(useSettingsStore.getState(), "updateReadingSettings");
+    try {
+      renderHook(() => useKeyboardShortcuts(handlers));
+      document.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: 100, bubbles: true, cancelable: true }));
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      useSettingsStore.setState({ readingSettings: { ...useSettingsStore.getState().readingSettings, fontSize: 16 } });
+      spy.mockRestore();
+    }
+  });
+
+  it("Shift+wheel steps the line height within 1.0–3.0 by 0.1", () => {
+    useSettingsStore.setState({ readingSettings: { ...useSettingsStore.getState().readingSettings, lineHeight: 1.8 } });
+    const spy = vi.spyOn(useSettingsStore.getState(), "updateReadingSettings");
+    try {
+      renderHook(() => useKeyboardShortcuts(handlers));
+      document.dispatchEvent(new WheelEvent("wheel", { shiftKey: true, deltaY: -100, bubbles: true, cancelable: true }));
+      expect(spy).toHaveBeenCalledWith({ lineHeight: 1.9 });
+      spy.mockClear();
+      document.dispatchEvent(new WheelEvent("wheel", { shiftKey: true, deltaY: 100, bubbles: true, cancelable: true }));
+      expect(spy).toHaveBeenCalledWith({ lineHeight: 1.8 });
+    } finally {
+      useSettingsStore.setState({ readingSettings: { ...useSettingsStore.getState().readingSettings, lineHeight: 1.8 } });
+      spy.mockRestore();
+    }
+  });
+
+  it("Shift+wheel ignores Ctrl so the two gestures never collide", () => {
+    renderHook(() => useKeyboardShortcuts(handlers));
+    // Ctrl+Shift+wheel is not an advertised gesture; Shift+wheel branch requires !ctrlKey.
+    const spy = vi.spyOn(useSettingsStore.getState(), "updateReadingSettings");
+    try {
+      document.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, shiftKey: true, deltaY: -100, bubbles: true, cancelable: true }));
+      // ctrl branch wins: font steps, line height untouched
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.calls[0][0]).toHaveProperty("fontSize");
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
