@@ -7,16 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- **Dialog and tooltip surfaces follow the theme**: the shortcuts dialog, hover hints, image preview toolbar and other overlays are no longer a neutral gray matching the page; they derive from the code block background and sit one step lighter than the reading canvas
-
-### Fixed
-
-- **Small captions inside dialogs are more legible in Night Lamp and Solarized Light**: explanatory text on overlay surfaces now clears 4.5:1
-- **`Ctrl+Alt+O` now actually opens a folder**: the shortcut used to be swallowed by the open-file branch and was unreachable from the keyboard; it now opens the folder picker directly
-- **Image preview "save" explains itself when unsupported**: saving a local image no longer fails silently and instead shows a "saving local images is not supported yet" toast
-
 ## [0.7.2] - 2026-12-08
 
 ### Changed
