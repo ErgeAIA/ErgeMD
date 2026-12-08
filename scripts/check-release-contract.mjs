@@ -107,10 +107,10 @@ export function checkNoTautologicalAssertions() {
   // the closing paren), so legitimate `expect(typeof x === "function").toBe(true)`
   // is not flagged.
   const patterns = [
-    ["|| true in expect", /expect\(\s*[^)]*?\|\|\s*true\s*\)\s*[;.\n]/],
-    ["constant typeof expect", /expect\(\s*typeof\s+\w+\s*===\s*["']function["']\s*\)\s*[;.\n]/],
-    ["constant true expect", /expect\(\s*true\s*\)\s*[;.\n]/],
-    ["constant true assert", /assert\.(?:ok|equal)\(\s*true\s*\)\s*[;.\n]/],
+    ["|| true in expect", /expect\(\s*[^)]*?\|\|\s*true\s*\)(?!\s*\.)/],
+    ["constant typeof expect", /expect\(\s*typeof\s+\w+\s*===\s*["']function["']\s*\)(?!\s*\.)/],
+    ["constant true expect", /expect\(\s*true\s*\)\s*(?!\.)/],
+    ["constant true assert", /assert\.(?:ok|equal|strictEqual|deepEqual)\(\s*true\s*(?:,\s*["'][^"']*["'])?\s*\)/],
   ];
   for (const dir of [join(ROOT, "src"), join(ROOT, "scripts")]) {
     for (const file of walk(dir)) {

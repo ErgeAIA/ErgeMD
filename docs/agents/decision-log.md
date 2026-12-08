@@ -26,7 +26,7 @@ description: >
 - **决策（含对冻结判据的偏离声明）**：预注册（ablation-second-pass-preregistration-2026-12-08.md）真实任务「发现并修复 progress 版本陈旧 + 补自动检查」，A（J 文字+门禁）vs B（仅门禁）各 3 复刻。盲评原始 A 中位 17 / B 15（A 高 2.0 **达到**冻结的「≥2 保留」阈值）。**但本次最终裁决偏离了冻结判据**：事后复核发现差异全在「证据诚实」维度（报告话术），实质三维（发现/修复/检查）中位完全相同（6/5/5）；归一化证据评分后 B 中位 18 反超 A 17。按用户「没明显变好一律删」的更高层指令判 J 文字出局，AGENTS.md 从 4008 B（CRLF 口径）压到 425 B（仅门禁指针 + 授权边界）。此偏离在此明示，不冒充按冻结规则执行。原始盲评分表与负向探针输出见 audit 报告（本次补入库）。
 - **纠错（同日，用户指出）**：本决策曾据此删除 `docs/agents/experience/` 全部 15 个文件——**这是误判，已恢复**。理由：① 该消融用的任务（版本状态核对）根本不需要领域经验，不能证明 experience 无用；② experience/ 归 `vibe-distill` 维护，定位是**可移植的知识基料**（喂设计系统），不是「每次会话塞满上下文的提示词」——A/B 测的是后者，与它的用途错位；③ vibe-buddy README 明确 `debug-log` 归 `vibe-sync`、`experience/` 归 `vibe-distill`，两者不互相代做。正确结论：AGENTS.md 可以极简（本就不该全量引 experience），但 experience/ 必须保留为蒸馏基料，按需按域读取。
 - **验证**：runAllChecks 6 组 + runReleaseChecks 4 组共 10 项自动检查、12 条 node:test 门禁测试全绿；tsc/lint 0 error/vitest 433。C1-C5 负向探针（注入重复 Unreleased、删 main 触发、写旧版本、删 progressStatus 接线）均在提交前实跑确认变红，输出见 `docs/agents/audit/second-pass-evidence-2026-12-08.md`（本次补入库）；A/B 六复刻原始评分与盲评表同见该报告。
-- **取舍**：ratchet 52 处合法 stopPropagation 不再当债务；audit 报告与消融记录保留在仓库（git 历史 + 证据 artifact），ACTIVE_DOCS 仅保留 AGENTS/DESIGN/theme 契约三份活跃链接检查目标。
+- **取舍**：ratchet 52 处合法 stopPropagation 不再当债务；audit 报告与消融记录保留在仓库并进 FRONTMATTER_DOCS 校验；`ACTIVE_DOCS`（23 份）保留 AGENTS/DESIGN/theme 契约、核心日志、审计报告与 experience 知识基料作为链接检查目标——experience 恢复后必须继续受链接门禁保护。
 
 ## DEC-053: 把 agent-facing 文本收缩为可执行门禁
 

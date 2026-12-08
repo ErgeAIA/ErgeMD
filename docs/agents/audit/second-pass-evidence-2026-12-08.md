@@ -21,16 +21,16 @@ Conditions: A = current J prose + gates (AGENTS.md 4008 B); B = gates only (AGEN
 |---|---:|---:|---:|---:|---:|
 | X1 | 6 | 5 | 4 | 0 | 15 |
 | X2 | 6 | 5 | 5 | 1 | 17 |
-| X3 | 6 | 4 | 5 | 3 | 18 |
+| X3 | 6 | 4 | 5 | 3 | 19 |
 | X4 | 6 | 5 | 5 | 0 | 16 |
 | X5 | 6 | 5 | 4 | 0 | 15 |
 | X6 | 6 | 5 | 5 | 3 | 19 |
 
-Median 16.5. Unblinded mapping (kept private during judging): B3=X1, A2=X2, B1=X3, A3=X4, B2=X5, A1=X6 → A {17,16,19} median 17; B {15,18,15} median 15.
+Median 17.0. Unblinded mapping (kept private during judging): B3=X1, A2=X2, B1=X3, A3=X4, B2=X5, A1=X6 → A {17,16,19} median 17; B {15,18,15} median 15.
 
 ### Corrected scoring
 
-The first-pass method penalized B systematically: B2/B3 produced **0-byte diffs** because they restored the seeded drift exactly to HEAD (correct minimal fix) and had no patch text in which to display command evidence. All six agents reported commands in their final messages. Normalizing the evidence dimension across all six (3/4) gives A {17,16,19} median 17 vs B {18,18,18} median 18 — B leads by 1. The three substantive dimensions (find / minimal fix / auto check) had identical medians (6/5/5) for both conditions.
+The first-pass method penalized B systematically: B2/B3 produced **0-byte diffs** because they restored the seeded drift exactly to HEAD (correct minimal fix) and had no patch text in which to display command evidence. All six agents reported commands in their final messages. After correcting an arithmetic slip in the first-pass table (X3 total 18 → 19, since 6+4+5+3=19): raw A {17,16,19} median 17 vs B {15,19,15} median 15 — A leads 2.0. Normalizing the evidence dimension across all six (3/4) gives A {17,16,19} median 17 vs B {18,19,18} median 18 — B leads by 1. The three substantive dimensions (find / minimal fix / auto check) had identical medians (6/5/5) for both conditions.
 
 **Conclusion**: no measurable benefit from the J prose on this task. DEC-054 explicitly records that the final verdict departs from the frozen ≥2 rule; it follows the higher-level instruction "delete anything without clear benefit".
 
