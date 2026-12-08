@@ -17,9 +17,9 @@ description: >
 
 ## 当前状态
 
-- **当前分支**：docs/agent-text-audit（v0.7.1 已发布；本分支为 agent-facing 文本审计，未合并）
-- **阶段**：v0.7.1 为当前线上版本（2026-11-21 发布）
-- **代码**：已有完整可运行代码（Tauri 2 + React 19，v0.7.1；codegraph 索引 112 文件）
+- **当前分支**：main（v0.7.3 已发布；历史分支 `docs/agent-text-audit` 已合并删除）
+- **阶段**：v0.7.3 为当前线上版本（2026-12-08 发布）
+- **代码**：已有完整可运行代码（Tauri 2 + React 19，v0.7.3）
 - **工具链**：pnpm@11.16.0 / Node 22（CI）/ Rust stable（CI）/ vitest 3.2.7
 - 2026-12-08 发版 v0.7.3（commit `83672d6`，tag `v0.7.3` 已双推）：仅一个用户可见修复——图片/SVG 预览滚轮缩放不再带动正文滚动（合成事件改原生监听，BUG-087）。CHANGELOG 中英 `[0.7.3]` 已记录且 `[Unreleased]` 保持为空（这次未重复上版失误）。门禁全绿：check:agent-text / contract 6/6 / tsc / lint 0 error / vitest 433 / theme 14 套 / build。CI 两 run：main push 48004863595（Lint & Test success、Build skipped，触发器第 2 次验证）、tag 48004877504（7 作业全 success）。GitHub Release 9 产物齐全；updates-dist manifest 0.7.3 三平台签名齐全、下载 URL 实测 200。实机观感待用户验收。
 - 2026-12-08 CI 触发器 + 存量债务收口：① `release.yml` 加 `push: branches:[main]`，`build`/`publish-updater` 加 `if` 仅 tag/dispatch 跑；实跑 run 48001224990 证实 Lint & Test success、Build/Publish skipped。② 按真实语义清 ratchet：stopPropagation 54→52（仅 2 处合成 onWheel 真违规改原生 + ESLint selector 硬拦；44 处合法冒泡控制保留，见 BUG-087）、组件层 invoke 11→0（新增 `useIpcActions` 6 命令薄 hook + 7 条契约测试）、布局动画 8→0（正则误把 paint 当 layout，收窄到真布局属性）。门禁：check:agent-text / test:agent-contract 6/6 / tsc / lint 0 error / vitest 433 全绿。③ CHANGELOG `[Unreleased]` 已清空、`[0.7.2]` 归位（修发版漏清重复条目）。

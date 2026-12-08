@@ -238,15 +238,18 @@ export function checkCssCommentHygiene() {
   return failures;
 }
 
-export function checkRatchets() {
-  const counts = countRatchets();
+export function evaluateRatchets(counts) {
   const failures = [];
   for (const [name, baseline] of Object.entries(BASELINES)) {
-    if (counts[name] > baseline) {
+    if ((counts[name] ?? 0) > baseline) {
       failures.push(`${name}: ${counts[name]} exceeds baseline ${baseline}`);
     }
   }
   return failures;
+}
+
+export function checkRatchets() {
+  return evaluateRatchets(countRatchets());
 }
 
 export function runAllChecks() {
