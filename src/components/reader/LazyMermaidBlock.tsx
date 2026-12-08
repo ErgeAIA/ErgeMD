@@ -1,6 +1,6 @@
+import { useIpcActions } from "@/hooks/useIpcActions";
 import { useFileStore } from "@/stores/fileStore";
 import { useReaderStore } from "@/stores/readerStore";
-import { invoke } from "@tauri-apps/api/core";
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { encodeBlockDataRaw, replaceLinesByRange } from "@/utils/quickEditLines";
@@ -49,6 +49,7 @@ const LazyMermaidBlock: React.FC<LazyMermaidBlockProps> = memo(
       setIsEditing(true);
     }, [code]);
 
+    const { writeTextFile } = useIpcActions();
     const handleSave = useCallback(async () => {
       const { currentFilePath, currentContent, updateContent } =
         useFileStore.getState();
@@ -98,10 +99,7 @@ const LazyMermaidBlock: React.FC<LazyMermaidBlockProps> = memo(
           return;
         }
 
-        await invoke("write_file", {
-          path: currentFilePath,
-          content: newContent,
-        });
+        await writeTextFile(currentFilePath, newContent);
 
         updateContent(newContent);
         addToast({
@@ -117,7 +115,7 @@ const LazyMermaidBlock: React.FC<LazyMermaidBlockProps> = memo(
       }
 
       cleanup();
-    }, [cleanup, code, editCode, raw, startLine, endLine]);
+    }, [cleanup, code, editCode, raw, startLine, endLine, writeTextFile]);
 
     const handleCancel = useCallback(() => {
       cleanup();

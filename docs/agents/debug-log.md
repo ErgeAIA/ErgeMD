@@ -280,3 +280,12 @@ description: >
 - **修复**：条件补 `&& !e.altKey`；`src/hooks/useKeyboardShortcuts.gap.test.ts` 固化回归（23 用例），KNOWN_UNHANDLED 集合驱动断言方向——已知缺陷记缺陷路由，修复后翻红提示摘除。
 - **验证**：修复前 gap 测试 22/23（缺陷用例断言坏路由通过、正向断言红）；修复后 23/23 全绿；tsc 干净。
 - **教训**：快捷键广告面（config）与实现面（hook）之间必须有行为级回归测试兜底——三个独立复刻从零推导出同一根因，证明该缺陷对任何无先验上下文的 agent 都是可发现的；发现成本低，但缺测试时它静默存在了多个版本。
+
+## BUG-087: 存量债务按真实语义收口——合成 wheel 传播、组件层 IPC、布局动画正则
+
+- **日期**：2026-12-08（用户授权清理 ratchet 存量）
+- **现象**：审计 ratchet 报 54 stopPropagation / 11 组件 invoke / 8 布局动画，看似三类大债务。
+- **根因**：① 54 中只有 2 处是真违规（ImagePreview/SVGPreview 的 onWheel 用合成 stopPropagation 试图阻断原生滚动——BUG-027 原型），其余 44 处合法 React 冒泡控制、7 处原生监听、1 处注释；规则在压缩时丢了「阻止原生传播」限定语。② 11 处组件 invoke 真实违反前端边界，但无现成 hook 可复用。③ 8 处「布局动画」全是 background/color/border-color 等只重绘属性，ratchet 正则把 paint 当 layout。
+- **修复**：① 2 处 onWheel 改原生 addEventListener("wheel",…,{passive:false}) + stopImmediatePropagation，ESLint 加 selector 硬拦合成 onWheel 里的 stopPropagation，ratchet 54→52；② 新增 useIpcActions 薄 hook（6 命令），11 处组件 invoke 全部迁移，ratchet 11→0，7 条命令名/参数契约测试；③ ratchet 正则收窄到真布局属性（width/height/margin/padding/font-size/…），baseline 8→0，paint 动画保留。
+- **验证**：check:agent-text OK / test:agent-contract 6/6 / tsc 干净 / lint 0 error / vitest 433（+7 IPC +8 wheel）。ESLint 新规则用临时探针确认抓得到违规、不误伤合法调用。
+- **教训**：ratchet 计数是「债务温度计」不是「缺陷清单」——清零前必须按规则的原始意图重新分类，否则会把合法交互（44 处冒泡控制）和正常视觉反馈（paint 动画）一起改坏；「机械可执行」的规则文本如果丢了限定语，会制造比它解决的问题更多的假阳性。

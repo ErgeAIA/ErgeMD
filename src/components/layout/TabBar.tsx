@@ -1,8 +1,8 @@
 import ContextMenu from "@/components/context-menu/ContextMenu";
 import { getTabContextMenuItems } from "@/components/context-menu/TabContextMenu";
 import { useContextMenu } from "@/hooks/useContextMenu";
+import { useIpcActions } from "@/hooks/useIpcActions";
 import { useFileStore } from "@/stores/fileStore";
-import { invoke } from "@tauri-apps/api/core";
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -93,6 +93,7 @@ const TabBar: React.FC = memo(() => {
   );
 
   // Tab 右键菜单
+  const { openInNewWindow, revealInExplorer } = useIpcActions();
   const handleTabContextMenu = useCallback(
     (e: React.MouseEvent, tabId: string) => {
       e.preventDefault();
@@ -118,24 +119,19 @@ const TabBar: React.FC = memo(() => {
             .forEach((t) => closeTab(t.id));
         },
         onOpenInNewWindow: () => {
-          invoke("new_window", {
-            filePath: tab.file_path,
-            workspacePath: null,
-          }).catch(() => {});
+          openInNewWindow(tab.file_path, null).catch(() => {});
         },
         onCopyFilePath: () => {
           navigator.clipboard.writeText(tab.file_path);
         },
         onRevealInExplorer: () => {
-          invoke("reveal_in_explorer", { filePath: tab.file_path }).catch(
-            () => {},
-          );
+          revealInExplorer(tab.file_path).catch(() => {});
         },
       });
 
       showContextMenu(e, items);
     },
-    [tabs, closeTab, pinTab, showContextMenu],
+    [tabs, closeTab, pinTab, showContextMenu, openInNewWindow, revealInExplorer],
   );
 
   // ── 拖拽排序：pointer 事件处理 ──

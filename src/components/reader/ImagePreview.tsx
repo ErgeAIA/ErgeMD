@@ -1,6 +1,6 @@
+import { useIpcActions } from "@/hooks/useIpcActions";
 import { useReaderStore } from "@/stores/readerStore";
 import { save } from "@tauri-apps/plugin-dialog";
-import { invoke } from "@tauri-apps/api/core";
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 
 /**
@@ -100,6 +100,7 @@ const ImagePreview: React.FC = memo(() => {
     setShowContextMenu(true);
   }, []);
 
+  const { writeBinaryFile } = useIpcActions();
   const handleSaveImage = useCallback(async () => {
     try {
       if (!previewImage) return;
@@ -128,7 +129,7 @@ const ImagePreview: React.FC = memo(() => {
 
       if (previewImage.startsWith('data:')) {
         const base64Data = previewImage.split(',')[1];
-        await invoke("write_binary_file", { path: filePath, base64_data: base64Data });
+        await writeBinaryFile(filePath, base64Data);
       } else if (previewImage.startsWith('http')) {
         const response = await fetch(previewImage);
         const blob = await response.blob();
@@ -140,7 +141,7 @@ const ImagePreview: React.FC = memo(() => {
           binary += String.fromCharCode(bytes[i]);
         }
         const base64Data = btoa(binary);
-        await invoke("write_binary_file", { path: filePath, base64_data: base64Data });
+        await writeBinaryFile(filePath, base64Data);
       } else {
         useReaderStore.getState().addToast({
           type: "error",
@@ -152,7 +153,7 @@ const ImagePreview: React.FC = memo(() => {
       console.error("Failed to save image:", err);
     }
     setShowContextMenu(false);
-  }, [previewImage]);
+  }, [previewImage, writeBinaryFile]);
 
   const handleClickOutsideContextMenu = useCallback(
     (e: MouseEvent) => {
@@ -202,6 +203,21 @@ const ImagePreview: React.FC = memo(() => {
       document.removeEventListener("mousedown", handleClickOutsideContextMenu);
     };
   }, [handleClose, showContextMenu, handleClickOutsideContextMenu]);
+
+  useEffect(() => {
+    // 原生 wheel 监听：合成事件无法阻止 document 级原生滚动监听（BUG-027）
+    // 原生滚动监听（BUG-027）。passive:false + stopImmediatePropagation 才生效。
+    const container = containerRef.current;
+    if (!container) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const delta = e.deltaY > 0 ? -0.15 : 0.15;
+      setScale((prev) => Math.max(0.2, Math.min(5, prev + delta)));
+    };
+    container.addEventListener("wheel", onWheel, { passive: false });
+    return () => container.removeEventListener("wheel", onWheel);
+  }, []);
 
   useEffect(() => {
     document.addEventListener("mousemove", handleMouseMove);
@@ -317,12 +333,6 @@ const ImagePreview: React.FC = memo(() => {
         onMouseDown={handleMouseDown}
         onDoubleClick={handleDoubleClick}
         onContextMenu={handleContextMenu}
-        onWheel={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const delta = e.deltaY > 0 ? -0.15 : 0.15;
-          setScale((prev) => Math.max(0.2, Math.min(5, prev + delta)));
-        }}
       >
         <div
           className="absolute inset-0 flex items-center justify-center"

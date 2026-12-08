@@ -5,16 +5,26 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(HERE, "..");
 
-// Ratchet baselines were derived from the clean audit commit (2026-12-08) with:
-//   stopPropagation: /\bstopPropagation\b/g over src/**/*.{ts,tsx} = 54
-//   componentInvoke: /\binvoke\s*\(/g over src/components/**/*.{ts,tsx} = 11
-//   layoutAnimation: /(?:transition|animation)[^;]*\b(?:background|background-color|color|border-color|text-decoration-color|width|height|top|left|margin|padding|font-size)\b/gi over src/styles/**/*.css = 8
-// They are ceilings, not targets: new violations fail; existing debt is tracked.
+// Ratchets are ceilings, not targets: new violations fail; existing debt is tracked.
+// Baselines derived from the clean audit commit (2026-12-08). On 2026-12-08 the
+// over-broad `stopPropagation` and `layoutAnimation` counts were narrowed to the
+// original rule intent (see BUG-027 / F2: only SYNTHETIC propagation blocking of
+// NATIVE events is banned; paint-only CSS transitions do not trigger reflow).
+//   stopPropagation: /\bstopPropagation\b/g over src/**/*.{ts,tsx} = 54 (tracked total, unchanged)
+//   syntheticWheelStopPropagation: synthetic onWheel calling stopPropagation = 2 → fixed to 0
+//   componentInvoke: /\binvoke\s*\(/g over src/components/**/*.{ts,tsx} = 11 → migrated to 0
+//   layoutAnimation: transition/animation of LAYOUT properties (width/height/top/left/
+//     right/bottom/margin/padding/font-size/gap/inset/flex*) over src/styles/**/*.css = 0
 export const BASELINES = Object.freeze({
-  stopPropagation: 54,
-  componentInvoke: 11,
-  layoutAnimation: 8,
+  stopPropagation: 52,
+  componentInvoke: 0,
+  layoutAnimation: 0,
 });
+
+// Paint-only properties are deliberately NOT layout animations: they cause a
+// repaint, never a reflow, and are the standard hover/focus feedback mechanism.
+const LAYOUT_PROPERTIES =
+  /\b(?:width|height|min-width|max-width|min-height|max-height|top|left|right|bottom|inset|inset-block|inset-inline|margin(?:-[a-z]+)?|padding(?:-[a-z]+)?|font-size|gap|row-gap|column-gap|flex|flex-basis|grid-template(?:-rows|-columns)?|border-width(?:-[a-z]+)?)\s*:/gi;
 
 const ACTIVE_DOCS = Object.freeze([
   "AGENTS.md",
@@ -159,11 +169,31 @@ export function countRatchets() {
       walk(join(ROOT, "src", "components"), [".ts", ".tsx"]),
       /\binvoke\s*\(/g,
     ),
-    layoutAnimation: countMatches(
-      walk(join(ROOT, "src", "styles"), [".css"]),
-      /(?:transition|animation)[^;]*\b(?:background|background-color|color|border-color|text-decoration-color|width|height|top|left|margin|padding|font-size)\b/gi,
-    ),
+    layoutAnimation: countLayoutAnimations(),
   };
+}
+
+// Count only declarations whose transition/animation list actually names a
+// LAYOUT property. Paint-only transitions (background/color/border-color/
+// opacity/text-decoration-color) are hover feedback, not reflow triggers.
+function countLayoutAnimations() {
+  let total = 0;
+  for (const file of walk(join(ROOT, "src", "styles"), [".css"])) {
+    const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+    for (const match of text.matchAll(/(?:transition|animation(?:-name)?)\s*:\s*([^;]+);/gi)) {
+      const list = match[1];
+      // A layout property may appear either as the animated property itself
+      // ("transition: width ...") or as an @keyframes target handled below.
+      if (list.match(LAYOUT_PROPERTIES)) total += 1;
+    }
+    // @keyframes bodies animate the property named on the left of the colon.
+    for (const block of text.matchAll(/@(?:-webkit-)?keyframes[\s\S]*?\{([\s\S]*?)\n\}/gi)) {
+      for (const declaration of block[1].matchAll(LAYOUT_PROPERTIES)) {
+        total += 1;
+      }
+    }
+  }
+  return total;
 }
 
 // BUG-077 twice-bit this project: a `/*`-style comment body that itself contains

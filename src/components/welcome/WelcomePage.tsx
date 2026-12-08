@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { useIpcActions } from "@/hooks/useIpcActions";
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { WELCOME_SHORTCUT_GROUPS } from "@/config/shortcuts";
@@ -32,6 +33,7 @@ interface WelcomePageProps {
 const WelcomePage: React.FC<WelcomePageProps> = memo(
   ({ onOpenFile, onOpenFolder, onShowAbout, dbReady }) => {
     const { t } = useTranslation();
+    const { clearRecentFiles, removeRecentFile } = useIpcActions();
     const [recentFiles, setRecentFiles] = useState<RecentFileItem[]>([]);
     /** 最近列表是否已从数据库取回：未取回时不能断言「没有最近文件」 */
     const [recentLoaded, setRecentLoaded] = useState(false);
@@ -76,12 +78,12 @@ const WelcomePage: React.FC<WelcomePageProps> = memo(
     const handleClearRecent = useCallback(async () => {
       // 只清空最近列表；阅读进度属于用户数据，不能随列表一起抹掉
       try {
-        await invoke("clear_recent_files");
+        await clearRecentFiles();
         setRecentFiles([]);
       } catch {
         setRecentFiles([]);
       }
-    }, []);
+    }, [clearRecentFiles]);
 
     const formatTime = useCallback(
       (timestamp: number) => {
@@ -724,7 +726,7 @@ const WelcomePage: React.FC<WelcomePageProps> = memo(
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          invoke("delete_recent_file", { filePath: file.file_path }).catch(() => {});
+                          removeRecentFile(file.file_path).catch(() => {});
                           setRecentFiles((prev) =>
                             prev.filter((f) => f.file_path !== file.file_path),
                           );

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { useIpcActions } from "@/hooks/useIpcActions";
 import { save } from "@tauri-apps/plugin-dialog";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sanitizeSvg } from "../../utils/sanitizeSvg";
@@ -112,6 +112,7 @@ const SVGPreview: React.FC<SVGPreviewProps> = memo(
     setShowContextMenu(true);
   }, []);
 
+  const { writeTextFile } = useIpcActions();
   // 保存SVG
   const handleSaveSvg = useCallback(async () => {
     try {
@@ -124,15 +125,12 @@ const SVGPreview: React.FC<SVGPreviewProps> = memo(
         return;
       }
 
-      await invoke("write_file", {
-        path: filePath,
-        content: safeSvgHtml,
-      });
+      await writeTextFile(filePath, safeSvgHtml);
     } catch (err) {
       console.error("Failed to save SVG:", err);
     }
     setShowContextMenu(false);
-  }, [safeSvgHtml]);
+  }, [safeSvgHtml, writeTextFile]);
 
   // 点击其他地方关闭右键菜单
   const handleClickOutsideContextMenu = useCallback(
@@ -185,6 +183,21 @@ const SVGPreview: React.FC<SVGPreviewProps> = memo(
       document.removeEventListener("mousedown", handleClickOutsideContextMenu);
     };
   }, [onClose, showContextMenu, handleClickOutsideContextMenu]);
+
+  useEffect(() => {
+    // 原生 wheel 监听：合成事件无法阻止 document 级原生滚动监听（BUG-027）
+    // 原生滚动监听（BUG-027）。passive:false + stopImmediatePropagation 才生效。
+    const container = containerRef.current;
+    if (!container) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const delta = e.deltaY > 0 ? -0.15 : 0.15;
+      setScale((prev) => Math.max(0.2, Math.min(5, prev + delta)));
+    };
+    container.addEventListener("wheel", onWheel, { passive: false });
+    return () => container.removeEventListener("wheel", onWheel);
+  }, []);
 
   // 绑定全局鼠标事件
   useEffect(() => {
@@ -301,12 +314,6 @@ const SVGPreview: React.FC<SVGPreviewProps> = memo(
         onMouseDown={handleMouseDown}
         onDoubleClick={handleDoubleClick}
         onContextMenu={handleContextMenu}
-        onWheel={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const delta = e.deltaY > 0 ? -0.15 : 0.15;
-          setScale((prev) => Math.max(0.2, Math.min(5, prev + delta)));
-        }}
       >
         <div
           ref={svgWrapperRef}

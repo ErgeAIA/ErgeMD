@@ -1,6 +1,7 @@
 import ContextMenu from "@/components/context-menu/ContextMenu";
 import { getFileListContextMenuItems } from "@/components/context-menu/FileListContextMenu";
 import { useContextMenu } from "@/hooks/useContextMenu";
+import { useIpcActions } from "@/hooks/useIpcActions";
 import { useFileStore } from "@/stores/fileStore";
 import type { DirListing, FileNode } from "@/types";
 import { ancestorDirs, parentDir, relativeDirLabel } from "@/utils/fileTree";
@@ -458,6 +459,7 @@ const FileList: React.FC<FileListProps> = memo(({ onFileSelect, isOpen }) => {
     [focusPath, focusableRows, expandedSet, toggleDir, focusRow, activateNode],
   );
 
+  const { openInNewWindow, revealInExplorer } = useIpcActions();
   const handleContextMenu = useCallback(
     (e: React.MouseEvent, node: FileNode) => {
       const items = getFileListContextMenuItems({
@@ -469,10 +471,7 @@ const FileList: React.FC<FileListProps> = memo(({ onFileSelect, isOpen }) => {
         },
         onOpenInNewWindow: () => {
           if (node.is_dir) return;
-          invoke("new_window", {
-            filePath: node.path,
-            workspacePath: null,
-          }).catch((err) => console.error("Failed to open new window:", err));
+          openInNewWindow(node.path, null).catch((err) => console.error("Failed to open new window:", err));
         },
         onCopyFilePath: () => {
           navigator.clipboard
@@ -480,14 +479,14 @@ const FileList: React.FC<FileListProps> = memo(({ onFileSelect, isOpen }) => {
             .catch((err) => console.error("Failed to copy path:", err));
         },
         onRevealInExplorer: () => {
-          invoke("reveal_in_explorer", { filePath: node.path }).catch((err) =>
+          revealInExplorer(node.path).catch((err) =>
             console.error("Failed to reveal in explorer:", err),
           );
         },
       });
       show(e, items);
     },
-    [onFileSelect, show],
+    [onFileSelect, show, openInNewWindow, revealInExplorer],
   );
 
   const rootListing = workspacePath ? listings[workspacePath] : undefined;

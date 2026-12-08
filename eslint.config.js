@@ -27,6 +27,13 @@ export default tseslint.config(
           selector: "JSXAttribute[name.name=/^(title|onDragEnter|onDragOver|onDragLeave|onDrop)$/]",
           message: "Use data-hint for tooltips and Tauri onDragDropEvent for file drops.",
         },
+        {
+          // BUG-027/F2: synthetic onWheel stopPropagation cannot block native
+          // document-level scroll listeners. Use addEventListener("wheel", …,
+          // { passive: false }) + stopImmediatePropagation instead.
+          selector: "JSXAttribute[name.name='onWheel'] CallExpression[callee.property.name='stopPropagation']",
+          message: "Synthetic onWheel stopPropagation does not stop native propagation; use a native wheel listener with passive:false and stopImmediatePropagation.",
+        },
       ],
     },
   },
