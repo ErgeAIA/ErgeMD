@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-08
+
+### Fixed
+
+- **Wheel zoom in image/SVG previews no longer scrolls the article underneath**: the zoom handler used React synthetic events, which cannot block native scroll listeners; it now uses a native listener that fully stops propagation
+
 ## [0.7.2] - 2026-12-08
 
 ### Changed
