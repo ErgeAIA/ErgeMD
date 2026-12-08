@@ -58,6 +58,10 @@ const FRONTMATTER_DOCS = Object.freeze([
   "docs/agents/debug-log.md",
   "docs/agents/agents-changelog.md",
   "docs/agents/experience/changelog.md",
+  "docs/agents/audit/agent-text-audit-2026-12-08.md",
+  "docs/agents/audit/ablation-preregistration-2026-12-08.md",
+  "docs/agents/audit/ablation-second-pass-preregistration-2026-12-08.md",
+  "docs/agents/audit/second-pass-evidence-2026-12-08.md",
 ]);
 
 export function walk(dir, extensions) {

@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { ROOT } from "./check-agent-contract.mjs";
 
 function text(rel) {
@@ -96,21 +96,28 @@ export function checkProgressStatus() {
 /** C5: no tautological test assertions. */
 export function checkNoTautologicalAssertions() {
   const failures = [];
+  const isTest = (name) => /\.(test|spec)\.(mjs|ts|tsx)$/.test(name);
   const walk = (dir) => {
     return readdirSync(dir).flatMap((name) => {
       const full = join(dir, name);
-      return statSync(full).isDirectory()
-        ? walk(full)
-        : /\.(test|spec)\.tsx?$/.test(name) ? [full] : [];
+      return statSync(full).isDirectory() ? walk(full) : isTest(name) ? [full] : [];
     });
   };
-  for (const file of walk(join(ROOT, "src"))) {
-    const body = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
-    for (const [name, re] of [
-      ["|| true in expect", /expect\([^)]*\|\|\s*true\s*\)/],
-      ["constant typeof expect", /expect\([^)]*typeof\s+\w+\s*===\s*["']function["']/],
-    ]) {
-      if (re.test(body)) failures.push(`${file.split("ErgeMD")[1] ?? file}: ${name}`);
+  // Match a constant expression as the ENTIRE expect argument (no matcher after
+  // the closing paren), so legitimate `expect(typeof x === "function").toBe(true)`
+  // is not flagged.
+  const patterns = [
+    ["|| true in expect", /expect\(\s*[^)]*?\|\|\s*true\s*\)\s*[;.\n]/],
+    ["constant typeof expect", /expect\(\s*typeof\s+\w+\s*===\s*["']function["']\s*\)\s*[;.\n]/],
+    ["constant true expect", /expect\(\s*true\s*\)\s*[;.\n]/],
+    ["constant true assert", /assert\.(?:ok|equal)\(\s*true\s*\)\s*[;.\n]/],
+  ];
+  for (const dir of [join(ROOT, "src"), join(ROOT, "scripts")]) {
+    for (const file of walk(dir)) {
+      const body = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+      for (const [name, re] of patterns) {
+        if (re.test(body)) failures.push(`${relative(ROOT, file).split("\\").join("/")}: ${name}`);
+      }
     }
   }
   return failures;
