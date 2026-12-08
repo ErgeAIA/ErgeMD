@@ -1,7 +1,13 @@
 name: Release
 
+# 双轨触发：
+#   push 到 main  → 只跑「Lint & Test」作业（质量门禁，含 agent-text 契约）
+#   tag v* 推送 / workflow_dispatch → 触发完整发布（build + publish + cleanup）
+# build 及下游作业用 `if` 收敛：仅发版场景才执行，避免每次合并都跑三平台全量构建。
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -77,6 +83,8 @@ jobs:
   build:
     name: Build ${{ matrix.platform }} (${{ matrix.suffix }})
     needs: test
+    # 仅发版场景执行：tag 推送或手动 dispatch。日常 push 到 main 只跑上面的质量门禁。
+    if: ${{ github.ref_type == 'tag' || github.event_name == 'workflow_dispatch' }}
     strategy:
       fail-fast: false
       matrix:
