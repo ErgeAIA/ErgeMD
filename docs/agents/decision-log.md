@@ -23,7 +23,8 @@ description: >
 
 - **日期**：2026-12-08
 - **背景**：C1-C5 已把反复犯的发版/CI/ratchet/恒真断言错误固化为自动检查。剩余 J 类判断文字是否还值得常驻上下文，需实证。
-- **决策**：预注册（ablation-second-pass-preregistration-2026-12-08.md）真实任务「发现并修复 progress 版本陈旧 + 补自动检查」，A（J 文字+门禁）vs B（仅门禁）各 3 复刻。盲评原始 A 中位 17 / B 15（A 高 2.0 恰达阈值），但差异全在「证据诚实」维度；实质三维（发现/修复/检查）中位完全相同（6/5/5）。归一化证据评分后 B 中位 18 反超 A 17。按「没明显变好一律删」判 J 文字出局：AGENTS.md 从 4008 B 压到 425 B（仅门禁指针 + 授权边界），experience/ 全部删除（已由门禁覆盖或纯 R）。
+- **决策**：预注册（ablation-second-pass-preregistration-2026-12-08.md）真实任务「发现并修复 progress 版本陈旧 + 补自动检查」，A（J 文字+门禁）vs B（仅门禁）各 3 复刻。盲评原始 A 中位 17 / B 15（A 高 2.0 恰达阈值），但差异全在「证据诚实」维度；实质三维（发现/修复/检查）中位完全相同（6/5/5）。归一化证据评分后 B 中位 18 反超 A 17。据此 AGENTS.md 从 4008 B 压到 425 B（仅门禁指针 + 授权边界）。
+- **纠错（同日，用户指出）**：本决策曾据此删除 `docs/agents/experience/` 全部 15 个文件——**这是误判，已恢复**。理由：① 该消融用的任务（版本状态核对）根本不需要领域经验，不能证明 experience 无用；② experience/ 归 `vibe-distill` 维护，定位是**可移植的知识基料**（喂设计系统），不是「每次会话塞满上下文的提示词」——A/B 测的是后者，与它的用途错位；③ vibe-buddy README 明确 `debug-log` 归 `vibe-sync`、`experience/` 归 `vibe-distill`，两者不互相代做。正确结论：AGENTS.md 可以极简（本就不该全量引 experience），但 experience/ 必须保留为蒸馏基料，按需按域读取。
 - **验证**：9 项自动检查 + 12 条门禁测试全绿；tsc/lint 0 error/vitest 433；负向探针确认 C1-C5 注入坏样本后正确失败。
 - **取舍**：ratchet 52 处合法 stopPropagation 不再当债务；audit 报告与消融记录保留在 git 历史但不进活跃上下文白名单。
 

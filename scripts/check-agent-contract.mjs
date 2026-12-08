@@ -37,6 +37,19 @@ const ACTIVE_DOCS = Object.freeze([
   "docs/agents/audit/agent-text-audit-2026-12-08.md",
   "docs/agents/audit/ablation-preregistration-2026-12-08.md",
   "docs/agents/audit/ablation-second-pass-preregistration-2026-12-08.md",
+  "docs/agents/experience/README.md",
+  "docs/agents/experience/frontend/README.md",
+  "docs/agents/experience/frontend/interaction.md",
+  "docs/agents/experience/frontend/react-patterns.md",
+  "docs/agents/experience/frontend/theme-tokens.md",
+  "docs/agents/experience/markdown/README.md",
+  "docs/agents/experience/markdown/render-export.md",
+  "docs/agents/experience/mermaid/README.md",
+  "docs/agents/experience/mermaid/theme-variables.md",
+  "docs/agents/experience/tauri/README.md",
+  "docs/agents/experience/tauri/desktop-runtime.md",
+  "docs/agents/experience/workflow/README.md",
+  "docs/agents/experience/workflow/engineering-discipline.md",
 ]);
 
 const FRONTMATTER_DOCS = Object.freeze([
@@ -44,6 +57,7 @@ const FRONTMATTER_DOCS = Object.freeze([
   "docs/agents/decision-log.md",
   "docs/agents/debug-log.md",
   "docs/agents/agents-changelog.md",
+  "docs/agents/experience/changelog.md",
 ]);
 
 export function walk(dir, extensions) {
