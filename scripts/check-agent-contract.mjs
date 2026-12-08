@@ -36,6 +36,7 @@ const ACTIVE_DOCS = Object.freeze([
   "docs/agents/agents-changelog.md",
   "docs/agents/audit/agent-text-audit-2026-12-08.md",
   "docs/agents/audit/ablation-preregistration-2026-12-08.md",
+  "docs/agents/audit/ablation-second-pass-preregistration-2026-12-08.md",
   "docs/agents/experience/README.md",
   "docs/agents/experience/frontend/README.md",
   "docs/agents/experience/frontend/interaction.md",
@@ -56,8 +57,11 @@ const FRONTMATTER_DOCS = Object.freeze([
   "docs/agents/decision-log.md",
   "docs/agents/debug-log.md",
   "docs/agents/agents-changelog.md",
+  "docs/agents/experience/changelog.md",
   "docs/agents/audit/agent-text-audit-2026-12-08.md",
   "docs/agents/audit/ablation-preregistration-2026-12-08.md",
+  "docs/agents/audit/ablation-second-pass-preregistration-2026-12-08.md",
+  "docs/agents/audit/second-pass-evidence-2026-12-08.md",
 ]);
 
 export function walk(dir, extensions) {
@@ -238,15 +242,18 @@ export function checkCssCommentHygiene() {
   return failures;
 }
 
-export function checkRatchets() {
-  const counts = countRatchets();
+export function evaluateRatchets(counts) {
   const failures = [];
   for (const [name, baseline] of Object.entries(BASELINES)) {
-    if (counts[name] > baseline) {
+    if ((counts[name] ?? 0) > baseline) {
       failures.push(`${name}: ${counts[name]} exceeds baseline ${baseline}`);
     }
   }
   return failures;
+}
+
+export function checkRatchets() {
+  return evaluateRatchets(countRatchets());
 }
 
 export function runAllChecks() {

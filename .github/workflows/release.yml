@@ -256,7 +256,7 @@ jobs:
   publish-updater:
     name: Publish updater manifest
     needs: build
-    if: ${{ needs.build.result == 'success' }}
+    if: ${{ (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
