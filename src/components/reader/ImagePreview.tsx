@@ -142,7 +142,11 @@ const ImagePreview: React.FC = memo(() => {
         const base64Data = btoa(binary);
         await invoke("write_binary_file", { path: filePath, base64_data: base64Data });
       } else {
-        alert("暂不支持保存本地图片");
+        useReaderStore.getState().addToast({
+          type: "error",
+          message: "暂不支持保存本地图片",
+          duration: 2000,
+        });
       }
     } catch (err) {
       console.error("Failed to save image:", err);

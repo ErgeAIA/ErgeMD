@@ -129,8 +129,8 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers) {
     const isTKey =
       e.key === "t" || e.key === "T" || e.keyCode === 84 || e.code === "KeyT";
 
-    // Ctrl+O: 打开文件
-    if (ctrl && isOKey && !e.shiftKey) {
+    // Ctrl+O: 打开文件（排除 Alt，避免吞掉 Ctrl+Alt+O 打开文件夹）
+    if (ctrl && isOKey && !e.shiftKey && !e.altKey) {
       e.preventDefault();
       of();
       return;

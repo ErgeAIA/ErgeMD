@@ -13,6 +13,8 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest run --coverage",
     "test:rust": "cd src-tauri && cargo test",
+    "check:agent-text": "node scripts/check-agent-contract.mjs",
+    "test:agent-contract": "node --test scripts/check-agent-contract.test.mjs",
     "tauri": "tauri",
     "sync-version": "node scripts/sync-version.js",
     "theme:generate": "node scripts/theme/generate-themes.js",
