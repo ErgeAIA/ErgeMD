@@ -2,7 +2,7 @@
 title: Debug Log
 type: debug-log
 project: ErgeMD
-updated: 2026-12-08
+updated: 2026-12-09
 description: >
   反复调试的 bug 追加记录，优先级与实现事实对齐。只追加，不删除或改写历史。
   AI 在本文件新增或修改任何条目后，必须同步更新 frontmatter 的 updated 字段为当日日期（YYYY-MM-DD）。
@@ -289,3 +289,13 @@ description: >
 - **修复**：① 2 处 onWheel 改原生 addEventListener("wheel",…,{passive:false}) + stopImmediatePropagation，ESLint 加 selector 硬拦合成 onWheel 里的 stopPropagation，ratchet 54→52；② 新增 useIpcActions 薄 hook（6 命令），11 处组件 invoke 全部迁移，ratchet 11→0，7 条命令名/参数契约测试；③ ratchet 正则收窄到真布局属性（width/height/margin/padding/font-size/…），baseline 8→0，paint 动画保留。
 - **验证**：check:agent-text OK / test:agent-contract 6/6 / tsc 干净 / lint 0 error / vitest 433（+7 IPC +8 wheel）。ESLint 新规则用临时探针确认抓得到违规、不误伤合法调用。
 - **教训**：ratchet 计数是「债务温度计」不是「缺陷清单」——清零前必须按规则的原始意图重新分类，否则会把合法交互（44 处冒泡控制）和正常视觉反馈（paint 动画）一起改坏；「机械可执行」的规则文本如果丢了限定语，会制造比它解决的问题更多的假阳性。
+
+## BUG-088: ErgeMD 上 sccache 编译子进程间歇性 exit 5，缺省启用会让构建随机失败
+
+- **日期**：2026-12-09
+- **现象**：ErgeMD 经 sccache 执行 `cargo check --lib` 时，首批 `smallvec` / `siphasher` / `unicode_ident` 等 crate 全部失败，包装进程退出码 5；同一批 crate 在 AIVault / Avalon 上可编译或命中缓存。
+- **根因**：server debug 日志给出 `process error: Output { status: ExitStatus(ExitStatus(5)), stdout: "", stderr: "" }`，即 `rustc.exe` 被 sccache 启动后立即以 Windows ERROR_ACCESS_DENIED 退出，且无任何诊断输出。已排除：缓存命中逻辑（新 target 首轮全 miss）、server 未预启动（显式 `--start-server` 后仍复现）、端口占用（独立端口 4231/4232 仍复现）、工作目录（最小 rustc 探针在三目录均通过）、其它 cargo 并发（受控并行实验通过）。结合本机 EDR 历史，判断为环境对子进程的间歇性拦截；**无安全软件日志，不将其定性为 sccache 或 ErgeMD 代码缺陷**。
+- **修复**：`scripts/dev.ps1` / `scripts/dev.sh` 的 sccache 改为默认关闭，需 `ERGEMD_USE_SCCACHE=1` 显式启用；保留 `ERGEMD_NO_SCCACHE=1`，新增 `ERGEMD_DEV_DRY_RUN=1`。显式启用前仍打印明确提示，退出时清理 `RUSTC_WRAPPER` / `SCCACHE_DIR`。
+- **验证**：`cargo check --lib` 无缓存 EXIT=0（52.9s）；两脚本 AST / `bash -n` 与默认 / 显式启用 dry-run 通过；**ErgeMD 缓存复用未证明**。
+- **验证限制**：未取得安全软件拦截日志；未做重启后或白名单配置后的复测。若未来环境侧排除拦截，应先重新跑完整缓存命中验证，再决定是否改回默认启用。
+- **教训**：构建工具的可选加速层不能默认成为单点故障；当「同一命令在不同项目上稳定复现环境级拒绝」时，应把该层降为 opt-in，而不是让用户承担随机失败。

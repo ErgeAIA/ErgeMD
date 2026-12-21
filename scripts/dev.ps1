@@ -8,15 +8,40 @@
 #   2. 各项目独立 target，共用同一 target 会增量缓存互相污染，表现为链接错误
 #      LNK2019 / LNK1120（AIVault BUG-065/084/090/112）。
 #   3. CARGO_TARGET_DIR 只在本进程内设置，不写用户级 / 机器级环境变量。
-#   4. 端口固定（取自 vite.config.ts 的 server.port，本仓已设 strictPort），被占用
+#   4. sccache 共享编译缓存默认关闭：本机在该仓上实测发生间歇性 exit 5，不能让缓存
+#      工具阻断 dev。仅在显式设置 $env:ERGEMD_USE_SCCACHE='1' 时启用；找不到工具时
+#      降级为直接编译。RUSTC_WRAPPER / SCCACHE_DIR 只在本进程内设置。
+#   5. 端口固定（取自 vite.config.ts 的 server.port，本仓已设 strictPort），被占用
 #      直接报错退出，绝不静默漂移（漂移后 tauri devUrl 仍指旧端口，窗口白屏或加载
 #      到别的项目页面）。
 #
 # 用法：pwsh -File scripts\dev.ps1 [-PreviewUpdate]
 #   -PreviewUpdate 注入一条假的「新版本」提示，用于打磨更新卡片（仅 dev 生效）
 # 覆盖 target：$env:ERGEMD_TARGET_DIR='D:\somewhere'; pwsh -File scripts\dev.ps1
+# 不用缓存：$env:ERGEMD_NO_SCCACHE='1'; pwsh -File scripts\dev.ps1
+# 试用缓存：$env:ERGEMD_USE_SCCACHE='1'; pwsh -File scripts\dev.ps1（本机仍有间歇 exit 5 风险）
 
 param([switch]$PreviewUpdate)
+
+# Phase 2：统一底座优先；找不到 _devkit 时继续走下方历史脚本兜底。
+$ScriptDirLocal = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRootLocal = Split-Path -Parent $ScriptDirLocal
+$LauncherLocal = Join-Path (Split-Path -Parent $RepoRootLocal) '_devkit\scripts\tauri-dev.ps1'
+if (Test-Path -LiteralPath $LauncherLocal) {
+    if (Test-Path 'Env:\VITE_UPDATE_PREVIEW') { $oldPreview = (Get-Item 'Env:\VITE_UPDATE_PREVIEW').Value } else { $oldPreview = $null }
+    try {
+        if ($PreviewUpdate) { $env:VITE_UPDATE_PREVIEW = '1' }
+        & pwsh -NoProfile -ExecutionPolicy Bypass -File $LauncherLocal -ProjectRoot $RepoRootLocal -CleanIncremental
+        $exitCodeLocal = $LASTEXITCODE
+    } finally {
+        if ($PreviewUpdate) {
+            if ($null -eq $oldPreview) { Remove-Item Env:\VITE_UPDATE_PREVIEW -ErrorAction SilentlyContinue }
+            else { $env:VITE_UPDATE_PREVIEW = $oldPreview }
+        }
+        Remove-Item Env:\ERGEMD_TARGET_DIR -ErrorAction SilentlyContinue
+    }
+    exit $exitCodeLocal
+}
 
 $ErrorActionPreference = 'Stop'
 
@@ -104,6 +129,34 @@ Write-Host "本次产物目录：$TargetDir"
 # CARGO_TARGET_DIR 只对本进程及其子进程生效，不写入用户级 / 机器级环境变量。
 $env:CARGO_TARGET_DIR = $TargetDir
 Write-Host "CARGO_TARGET_DIR（仅本进程）：$($env:CARGO_TARGET_DIR)"
+
+# sccache：二进制与缓存都在代码目录外，跨项目复用编译结果。
+# 找不到 sccache 时降级为直接编译（不阻断 dev），但打印提示便于排查。
+$SharedDir = Join-Path $BaseDir 'targets\_shared'
+$SccacheBin = $null
+foreach ($Candidate in @('sccache\bin\sccache.exe', 'sccache\bin\sccache')) {
+    $Path = Join-Path $SharedDir $Candidate
+    if (Test-Path $Path) { $SccacheBin = $Path; break }
+}
+$SccacheCache = Join-Path $SharedDir 'sccache-cache'
+if ($env:ERGEMD_NO_SCCACHE -eq '1') {
+    Write-Host 'sccache：按 ERGEMD_NO_SCCACHE=1 跳过'
+} elseif ($env:ERGEMD_USE_SCCACHE -ne '1') {
+    # 默认关闭：本机在该项目上实测间歇 exit 5（rustc 被拦、stdout/stderr 全空），
+    # 不能让缓存工具成为构建单点故障。显式 ERGEMD_USE_SCCACHE=1 才启用。
+    Write-Host 'sccache：默认关闭（如需试用：ERGEMD_USE_SCCACHE=1）'
+} elseif ($SccacheBin) {
+    New-Item -ItemType Directory -Force -Path $SccacheCache | Out-Null
+    $env:RUSTC_WRAPPER = $SccacheBin
+    $env:SCCACHE_DIR = $SccacheCache
+    # 预启动 server：cargo 编译中途隐式拉起在本机曾导致整批 crate 报 exit 5；
+    # 由脚本显式拉起，失败在启动阶段可见。已在运行时 start-server 会因
+    # 端口占用报错，属预期，吞掉即可。
+    try { & $SccacheBin --start-server 2>&1 | Out-Null } catch { }
+    Write-Host "sccache：已显式启用（缓存 $SccacheCache）"
+} else {
+    Write-Host "警告：已请求 ERGEMD_USE_SCCACHE=1，但找不到 sccache（$SharedDir\sccache\bin），本次直接编译" -ForegroundColor Yellow
+}
 Write-Host "访问地址：http://127.0.0.1:$Port"
 
 # 启动前清增量编译缓存：共享 target 跨会话复用会污染（anon.*.llvm.* 符号错位 →
@@ -121,11 +174,20 @@ if ($PreviewUpdate) {
     Write-Host '已开启更新卡片预览（假版本 9.9.9）' -ForegroundColor Yellow
 }
 try {
-    pnpm tauri dev
-    $exit = $LASTEXITCODE
+    # ERGEMD_DEV_DRY_RUN=1：只做端口检查与产物目录准备，不真的起 tauri dev。
+    # 用途：CI / 脚本自检验证环境变量注入（不占端口、不编译）。
+    if ($env:ERGEMD_DEV_DRY_RUN -eq '1') {
+        Write-Host 'dry-run：跳过 tauri dev'
+        $exit = 0
+    } else {
+        pnpm tauri dev
+        $exit = $LASTEXITCODE
+    }
 } finally {
     Pop-Location
     Remove-Item Env:\CARGO_TARGET_DIR -ErrorAction SilentlyContinue
+    Remove-Item Env:\RUSTC_WRAPPER -ErrorAction SilentlyContinue
+    Remove-Item Env:\SCCACHE_DIR -ErrorAction SilentlyContinue
     Remove-Item Env:\VITE_UPDATE_PREVIEW -ErrorAction SilentlyContinue
 }
 exit $exit

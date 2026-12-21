@@ -2,7 +2,7 @@
 title: Decision Log
 type: decision-log
 project: ErgeMD
-updated: 2026-12-08
+updated: 2026-12-09
 priority: higher-than-prd
 description: >
   开发过程决策日志，优先级高于 PRD；冲突时以本文件最新条目为准并回写 PRD/ADR。
@@ -16,6 +16,19 @@ description: >
 > **冲突时以本文件最新决策为准**。
 > 格式：`## DEC-NNN: 标题`，新条目置顶，NNN 三位递增。
 > 字段：`- **日期**：` / `- **背景**：` / `- **决策**：` / `- **验证**：`
+
+---
+
+## DEC-055: sccache 共享编译缓存接入 ErgeMD 但默认关闭（本机间歇性 exit 5）
+
+- **日期**：2026-12-09
+- **背景**：AIVault 与 Avalon 已验证 sccache 共享缓存可跨项目复用（Avalon 全新 target 命中 303/385 = 78.7%，零 `Cache errors`）。用户要求继续处理 ErgeMD。ErgeMD 在显式预启动 server、独立端口、共享缓存与独立缓存等多种组合下仍连续出现首批 crate 全部 `exit code: 5`；server debug 日志给出 `process error: Output { status: ExitStatus(5), stdout: "", stderr: "" }`，而直接无缓存 `cargo check --lib` 52.9s 正常完成。
+- **决策**：
+  1. `scripts/dev.ps1` / `scripts/dev.sh` 加入共享 sccache 支持（二进制与缓存在代码目录外 `targets/_shared/`，`RUSTC_WRAPPER` / `SCCACHE_DIR` 仅进程内，退出清理，显式预启动 server），但**默认关闭**：仅 `ERGEMD_USE_SCCACHE=1` 启用，`ERGEMD_NO_SCCACHE=1` 强制跳过，另加 `ERGEMD_DEV_DRY_RUN=1` 自检。
+  2. **不把 ErgeMD 计入已验证的跨项目复用范围**。已验证范围仍是 AIVault / Avalon；ErgeMD 只有在环境侧 `exit 5` 根因明确并复测通过后，才能改回默认启用。
+  3. 缓存工具必须能让位：找不到 sccache 或显式 opt-in 时异常，均应降级为直接编译，不能阻断 dev。
+  4. 不共用 `CARGO_TARGET_DIR`：各项目仍独立 target，避免增量污染与同名产物覆盖。
+- **验证**：两脚本 PowerShell 7 AST / `bash -n`、默认与显式启用 dry-run 均通过；无缓存 `cargo check --lib` EXIT=0（52.9s）。**未验证**：ErgeMD 经 sccache 的成功编译与缓存命中；该结论如实记为失败，不声称收益。
 
 ---
 

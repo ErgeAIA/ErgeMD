@@ -2,7 +2,7 @@
 title: Project Progress
 type: project-progress
 project: ErgeMD
-updated: 2026-12-08
+updated: 2026-12-09
 description: >
   项目开发进度实时记录：阶段、分支、代码状态、最近进展。每次会话更新。
   AI 在本文件新增进展或修改当前状态后，必须同步更新 frontmatter 的 updated 字段为当日日期（YYYY-MM-DD）。
@@ -17,6 +17,8 @@ description: >
 
 ## 当前状态
 
+- **2026-12-09 · sccache 接入评估收口：默认关闭，显式 opt-in（DEC-055 / BUG-088）**：`scripts/dev.ps1` 与 `scripts/dev.sh` 已加入共享 sccache 的注入、预启动与环境变量清理逻辑，但**默认不启用**——本机 ErgeMD 目录上连续复现 `rustc` 子进程 `ExitStatus(5)`（stdout/stderr 全空），同一 server 在已有 target 上可编译、在全新 target 上必败，不能把缓存工具变成构建单点故障。仅设置 `ERGEMD_USE_SCCACHE=1` 时启用，`ERGEMD_NO_SCCACHE=1` 始终可强制跳过；另加 `ERGEMD_DEV_DRY_RUN=1` 供自检。**验证**：PowerShell 7 AST + 两个脚本 dry-run（默认关闭 / 显式启用）通过；无缓存 `cargo check --lib` EXIT=0（52.9s）；**ErgeMD 共享缓存复用未证明，未默认启用**。
+- **2026-12-09 · 跨项目端口清单落地**：在代码目录 `targets/PORTS.md` 建立 6 个 Tauri 项目 + sccache 共享服务的端口登记表，明确 `1420` 三项目冲突、`1421` 与 host 模式 HMR 冲突的现状，并写入新项目端口登记规则；未改任何项目现有端口。
 - **当前分支**：main（v0.7.3 已发布；历史分支 `docs/agent-text-audit` 已合并删除）
 - **阶段**：v0.7.3 为当前线上版本（2026-12-08 发布）
 - **代码**：已有完整可运行代码（Tauri 2 + React 19，v0.7.3）
