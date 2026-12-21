@@ -43,6 +43,7 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "ErgeAIA",
     "createUpdaterArtifacts": true,
     "targets": [
       "nsis",
