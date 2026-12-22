@@ -4,87 +4,11 @@ import { useInteractionConfig } from "@/hooks/useActiveConfig";
 import i18n from "@/i18n";
 import { useContextMenu } from "@/hooks/useContextMenu";
 import { useReaderStore } from "@/stores/readerStore";
-import hljs from "highlight.js/lib/core";
-import bash from "highlight.js/lib/languages/bash";
-import c from "highlight.js/lib/languages/c";
-import cpp from "highlight.js/lib/languages/cpp";
-import css from "highlight.js/lib/languages/css";
-import dockerfile from "highlight.js/lib/languages/dockerfile";
-import go from "highlight.js/lib/languages/go";
-import java from "highlight.js/lib/languages/java";
-import javascript from "highlight.js/lib/languages/javascript";
-import json from "highlight.js/lib/languages/json";
-import kotlin from "highlight.js/lib/languages/kotlin";
-import markdown from "highlight.js/lib/languages/markdown";
-import php from "highlight.js/lib/languages/php";
-import plaintext from "highlight.js/lib/languages/plaintext";
-import powershell from "highlight.js/lib/languages/powershell";
-import python from "highlight.js/lib/languages/python";
-import ruby from "highlight.js/lib/languages/ruby";
-import rust from "highlight.js/lib/languages/rust";
-import scala from "highlight.js/lib/languages/scala";
-import shell from "highlight.js/lib/languages/shell";
-import sql from "highlight.js/lib/languages/sql";
-import swift from "highlight.js/lib/languages/swift";
-import typescript from "highlight.js/lib/languages/typescript";
 import {
-  default as html,
-  default as xml,
-} from "highlight.js/lib/languages/xml";
-import yaml from "highlight.js/lib/languages/yaml";
+  highlightCodeAsync,
+  highlightCodeSyncIfCached,
+} from "@/utils/highlightLoader";
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
-
-hljs.registerLanguage("javascript", javascript);
-hljs.registerLanguage("typescript", typescript);
-hljs.registerLanguage("python", python);
-hljs.registerLanguage("java", java);
-hljs.registerLanguage("cpp", cpp);
-hljs.registerLanguage("c", c);
-hljs.registerLanguage("go", go);
-hljs.registerLanguage("rust", rust);
-hljs.registerLanguage("ruby", ruby);
-hljs.registerLanguage("php", php);
-hljs.registerLanguage("bash", bash);
-hljs.registerLanguage("shell", shell);
-hljs.registerLanguage("sql", sql);
-hljs.registerLanguage("json", json);
-hljs.registerLanguage("yaml", yaml);
-hljs.registerLanguage("xml", xml);
-hljs.registerLanguage("css", css);
-hljs.registerLanguage("html", html);
-hljs.registerLanguage("markdown", markdown);
-hljs.registerLanguage("plaintext", plaintext);
-hljs.registerLanguage("swift", swift);
-hljs.registerLanguage("kotlin", kotlin);
-hljs.registerLanguage("scala", scala);
-hljs.registerLanguage("dockerfile", dockerfile);
-hljs.registerLanguage("powershell", powershell);
-
-const HIGHLIGHT_CACHE_MAX = 200;
-const highlightCache = new Map<string, string>();
-
-function highlightCode(code: string, language: string): string {
-  const cacheKey = `${language}:${code}`;
-  const cached = highlightCache.get(cacheKey);
-  if (cached) return cached;
-
-  try {
-    let result: string;
-    if (language && hljs.getLanguage(language)) {
-      result = hljs.highlight(code, { language }).value;
-    } else {
-      result = hljs.highlightAuto(code).value;
-    }
-    highlightCache.set(cacheKey, result);
-    if (highlightCache.size > HIGHLIGHT_CACHE_MAX) {
-      const oldestKey = highlightCache.keys().next().value;
-      if (oldestKey !== undefined) highlightCache.delete(oldestKey);
-    }
-    return result;
-  } catch {
-    return code;
-  }
-}
 
 interface CodeBlockProps {
   language: string;
@@ -98,6 +22,9 @@ const CodeBlock: React.FC<CodeBlockProps> = memo(({ language, code }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editCode, setEditCode] = useState(code);
   const [isHighlighted, setIsHighlighted] = useState(exportMode);
+  const [highlightedCode, setHighlightedCode] = useState<string | null>(() =>
+    highlightCodeSyncIfCached(code, language),
+  );
   const codeRef = useRef<HTMLDivElement>(null);
   const {
     menuState,
@@ -149,7 +76,24 @@ const CodeBlock: React.FC<CodeBlockProps> = memo(({ language, code }) => {
     };
   }, [isEditing]);
 
-  const highlightedCode = isHighlighted ? highlightCode(code, language) : null;
+  useEffect(() => {
+    if (!isHighlighted) return;
+    let cancelled = false;
+    // 同一块在重渲染时先复用已加载/已缓存结果，避免闪烁
+    setHighlightedCode(highlightCodeSyncIfCached(code, language));
+    highlightCodeAsync(code, language)
+      .then((html) => {
+        if (!cancelled) setHighlightedCode(html);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error("Failed to highlight code:", err);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isHighlighted, code, language]);
 
   const handleCopy = useCallback(async () => {
     try {
@@ -321,16 +265,26 @@ const CodeBlock: React.FC<CodeBlockProps> = memo(({ language, code }) => {
           </div>
         ) : (
           <pre className="overflow-x-auto px-4 pt-8 pb-4 m-0 [scrollbar-width:thin]" style={{ fontSize: "0.9em" }}>
-            <code
-              className="hljs"
-              style={{
-                fontFamily: "var(--font-mono)",
-                lineHeight: 1.6,
-              }}
-              dangerouslySetInnerHTML={{
-                __html: highlightedCode ?? code,
-              }}
-            />
+            {highlightedCode !== null ? (
+              <code
+                className="hljs"
+                style={{
+                  fontFamily: "var(--font-mono)",
+                  lineHeight: 1.6,
+                }}
+                dangerouslySetInnerHTML={{ __html: highlightedCode }}
+              />
+            ) : (
+              <code
+                className="hljs"
+                style={{
+                  fontFamily: "var(--font-mono)",
+                  lineHeight: 1.6,
+                }}
+              >
+                {code}
+              </code>
+            )}
           </pre>
         )}
       </div>

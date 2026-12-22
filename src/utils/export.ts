@@ -6,6 +6,15 @@ import { renderMermaidForExport } from "@/components/reader/MermaidDiagram";
 import { decodeBlockDataRaw } from "@/utils/quickEditLines";
 import { buildExportStyles } from "./exportStyles";
 import { queryActiveMarkdownBody } from "./domUtils";
+import {
+  isHighlighterLoaded,
+  loadHighlighter,
+} from "./highlightLoader";
+import {
+  getLoadedKatexRuntime,
+  isKatexNeeded,
+  loadKatexRuntime,
+} from "./katexLoader";
 
 export interface ExportHtmlOptions {
   inlineCss?: boolean;
@@ -231,8 +240,33 @@ function safeDecodeUri(s: string): string {
 }
 
 /**
+ * 导出前触发并等待按需加载的渲染运行时（KaTeX / highlight.js）。
+ *
+ * 组件在导出模式全量渲染后才会挂载并启动动态 import；先让一拍 macrotask
+ * 让 effect 有机会启动加载，再基于活动正文 DOM 判断是否需要对应运行时，
+ * 加载完成后等两帧让 React 用插件/高亮结果重新提交 DOM。
+ */
+async function waitForLazyRenderAssets(): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const body = queryActiveMarkdownBody();
+  if (!body) return;
+  const hasCode = body.querySelector(".hljs, pre code") !== null;
+  const hasMath =
+    isKatexNeeded() ||
+    body.querySelector('[data-block-type="math"], .katex') !== null;
+  const tasks: Promise<unknown>[] = [];
+  if (hasCode && !isHighlighterLoaded()) tasks.push(loadHighlighter());
+  if (hasMath && !getLoadedKatexRuntime()) tasks.push(loadKatexRuntime());
+  if (tasks.length === 0) return;
+  await Promise.all(tasks);
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  );
+}
+
+/**
  * 等待离屏/懒渲染的图表（mermaid、plantuml）完成渲染。
- * 代码高亮为同步渲染，无需在此等待。
+ * KaTeX / 代码高亮由 waitForLazyRenderAssets 单独等待。
  *
  * 超时按图表块数自适应放大：图表经全局串行队列逐个渲染，块数越多耗时越长。
  * 超时过短会误触 renderUnrenderedMermaidBlocks 兜底——该兜底走
@@ -353,6 +387,8 @@ export async function captureExportDocument(
     if (preparePagedExport) {
       await preparePagedExport();
     }
+    // 等待懒加载的 KaTeX / highlight.js 就绪并完成重渲染
+    await waitForLazyRenderAssets();
     // 等待异步图表（mermaid / plantuml）渲染完成
     await waitForExportRender();
     // 安全网：补救任何仍未渲染的 mermaid block（含错误炸弹图）

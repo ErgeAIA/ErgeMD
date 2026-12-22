@@ -1,15 +1,19 @@
 import { useQuickEdit } from "@/hooks/useQuickEdit";
 import { useSettingsStore } from "@/stores/settingsStore";
 import type { MarkdownBlock } from "@/types/markdownBlock";
-import React, { memo, useId, useMemo } from "react";
+import React, { memo, useEffect, useId, useMemo, useState } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
-import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema, type Options } from "rehype-sanitize";
 import rehypeSlug from "rehype-slug";
 import remarkEmoji from "remark-emoji";
 import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
+import {
+  getLoadedKatexRuntime,
+  hasMathSyntax,
+  loadKatexRuntime,
+  markKatexNeeded,
+} from "@/utils/katexLoader";
 import CodeBlock from "./CodeBlock";
 import ContextMenuImage from "./ContextMenuImage";
 import ContextMenuLink from "./ContextMenuLink";
@@ -27,15 +31,28 @@ import { encodeBlockDataRaw } from "@/utils/quickEditLines";
 
 // ── 共享的 remarkPlugins / rehypePlugins ──────────────
 
-const REMARK_PLUGINS = [
-  remarkSupersub,
-  [remarkGfm, { singleTilde: false }],
-  remarkMath,
-  remarkEmoji,
-  remarkAbbr,
-] as unknown as Parameters<
+type RemarkPlugins = Parameters<
   typeof import("react-markdown").default
 >[0]["remarkPlugins"];
+type RehypePlugins = Parameters<
+  typeof import("react-markdown").default
+>[0]["rehypePlugins"];
+type KatexRuntime = NonNullable<ReturnType<typeof getLoadedKatexRuntime>>;
+
+// remark-math 位置保持原顺序（Gfm 之后、emoji/abbr 之前）；未加载 KaTeX 时
+// 使用不含数学插件的基线插件表，普通无公式文档不触发 KaTeX 分块下载。
+const REMARK_PLUGINS_BEFORE_MATH = [
+  remarkSupersub,
+  [remarkGfm, { singleTilde: false }],
+] as unknown as RemarkPlugins;
+const REMARK_PLUGINS_AFTER_MATH = [
+  remarkEmoji,
+  remarkAbbr,
+] as unknown as RemarkPlugins;
+const BASE_REMARK_PLUGINS = [
+  ...(REMARK_PLUGINS_BEFORE_MATH ?? []),
+  ...(REMARK_PLUGINS_AFTER_MATH ?? []),
+] as unknown as RemarkPlugins;
 // 消毒原始 HTML：拦截 script/事件属性/javascript: 协议；
 // 放行 className/id/style/data-*（obsidian 预处理的 wikilink/embed/block-id
 // span 与 baseComponents 的 style 透传依赖这些属性）；
@@ -62,14 +79,54 @@ const SANITIZE_SCHEMA: Options = {
   },
 };
 
-const REHYPE_PLUGINS = [
+const BASE_REHYPE_PLUGINS = [
   rehypeRaw,
   [rehypeSanitize, SANITIZE_SCHEMA],
   rehypeSlug,
-  rehypeKatex,
-] as unknown as Parameters<
-  typeof import("react-markdown").default
->[0]["rehypePlugins"];
+] as unknown as RehypePlugins;
+
+function buildRemarkPlugins(katex: KatexRuntime | null): RemarkPlugins {
+  if (!katex) return BASE_REMARK_PLUGINS;
+  return [
+    ...(REMARK_PLUGINS_BEFORE_MATH ?? []),
+    katex.remarkMath,
+    ...(REMARK_PLUGINS_AFTER_MATH ?? []),
+  ] as unknown as RemarkPlugins;
+}
+
+function buildRehypePlugins(katex: KatexRuntime | null): RehypePlugins {
+  if (!katex) return BASE_REHYPE_PLUGINS;
+  return [
+    ...(BASE_REHYPE_PLUGINS ?? []),
+    katex.rehypeKatex,
+  ] as unknown as RehypePlugins;
+}
+
+function useKatexRuntime(enabled: boolean): KatexRuntime | null {
+  if (enabled) markKatexNeeded();
+  const [runtime, setRuntime] = useState<KatexRuntime | null>(() =>
+    getLoadedKatexRuntime(),
+  );
+
+  useEffect(() => {
+    if (!enabled || runtime) return;
+    let cancelled = false;
+    loadKatexRuntime()
+      .then((loaded) => {
+        if (!cancelled) setRuntime(loaded);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error("Failed to load KaTeX runtime:", err);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, runtime]);
+
+  return runtime;
+}
 
 // react-markdown 自带的 defaultUrlTransform 不放行 data:，会把内嵌 base64 图片的
 // src 剥成空串（此转换发生在 rehype 插件之后、渲染之前）。放行 data:image/*，
@@ -96,6 +153,21 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
     const paragraphSpacing = useSettingsStore(
       (s) => s.readingSettings.paragraphSpacing,
     );
+    const katexEligible =
+      block.type !== "code" &&
+      block.type !== "mermaid" &&
+      block.type !== "plantuml";
+    const needsKatex =
+      block.type === "math" || (katexEligible && hasMathSyntax(block.raw));
+    const katexRuntime = useKatexRuntime(needsKatex);
+    const remarkPlugins = useMemo(
+      () => buildRemarkPlugins(katexRuntime),
+      [katexRuntime],
+    );
+    const rehypePlugins = useMemo(
+      () => buildRehypePlugins(katexRuntime),
+      [katexRuntime],
+    );
 
     // ── Heading block：使用 ReactMarkdown 渲染，支持链接等内联元素 ──
     if (block.type === "heading") {
@@ -115,8 +187,8 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
           className="markdown-body"
         >
           <ReactMarkdown
-            remarkPlugins={REMARK_PLUGINS}
-            rehypePlugins={REHYPE_PLUGINS}
+            remarkPlugins={remarkPlugins}
+            rehypePlugins={rehypePlugins}
             urlTransform={urlTransformAllowDataImages}
           >
             {`${"#".repeat(level)} ${headingContent}`}
@@ -174,8 +246,8 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
           className="my-4"
         >
           <ReactMarkdown
-            remarkPlugins={REMARK_PLUGINS}
-            rehypePlugins={REHYPE_PLUGINS}
+            remarkPlugins={remarkPlugins}
+            rehypePlugins={rehypePlugins}
             urlTransform={urlTransformAllowDataImages}
           >
             {block.raw}
@@ -739,8 +811,8 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
         }
       >
         <ReactMarkdown
-          remarkPlugins={REMARK_PLUGINS}
-          rehypePlugins={REHYPE_PLUGINS}
+          remarkPlugins={remarkPlugins}
+          rehypePlugins={rehypePlugins}
           urlTransform={urlTransformAllowDataImages}
           components={components}
         >

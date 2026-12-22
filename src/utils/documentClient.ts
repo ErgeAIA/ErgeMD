@@ -55,6 +55,16 @@ export async function closeDocument(docId: number): Promise<void> {
   await invoke("close_document", { docId });
 }
 
+export async function reloadDocument(
+  docId: number,
+  expectedVersion?: number,
+): Promise<DocumentMeta> {
+  return invoke<DocumentMeta>("reload_document", {
+    docId,
+    expectedVersion: expectedVersion ?? null,
+  });
+}
+
 export async function readDocumentLinesPage(
   docId: number,
   startLine: number,

@@ -3,6 +3,7 @@ import { PresetConfigs } from "@/config/readerConfig";
 import {
   closeDocument,
   openDocument,
+  reloadDocument,
   replaceDocumentLines,
   type DocumentMeta,
 } from "./documentClient";
@@ -68,6 +69,21 @@ export function detachDocumentSession(path: string): void {
   if (!session || session.docId === null) return;
   store.detachSession(path);
   void closeDocument(session.docId).catch(() => {});
+}
+
+/**
+ * 外部文件改动后重载当前会话（保持 docId、版本递增）。
+ * 无会话或会话处于 detached 时返回 null，由调用方走旧读取路径。
+ */
+export async function reloadDocumentSession(
+  path: string,
+): Promise<DocumentMeta | null> {
+  const store = useDocumentStore.getState();
+  const session = store.sessions[path];
+  if (!session || session.docId === null) return null;
+  const meta = await reloadDocument(session.docId, session.version);
+  store.updateSessionMeta(meta);
+  return meta;
 }
 
 export function closeDocumentSession(path: string): void {

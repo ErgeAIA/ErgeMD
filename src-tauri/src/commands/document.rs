@@ -319,6 +319,45 @@ impl DocumentStore {
         Ok(())
     }
 
+    /// 外部文件改动后重载同一会话：保持 doc_id 不变，版本号递增使旧分页/搜索结果失效。
+    pub fn reload_sync(
+        &self,
+        doc_id: u64,
+        expected_version: Option<u64>,
+    ) -> Result<DocumentMeta, String> {
+        let doc_arc = self.get_doc(doc_id)?;
+        let mut doc = doc_arc
+            .write()
+            .map_err(|_| "Document lock failed".to_string())?;
+        if let Some(expected) = expected_version {
+            if expected != doc.version {
+                return Err(format!(
+                    "{}: expected {}, got {}",
+                    STALE_VERSION_ERROR, expected, doc.version
+                ));
+            }
+        }
+        validate_path(&doc.path)?;
+        let bytes = fs::read(&doc.path).map_err(|e| format!("Failed to read file: {}", e))?;
+        if bytes.len() > u32::MAX as usize {
+            return Err("File too large for document session".to_string());
+        }
+        let (text, encoding, had_errors) = decode_markdown_bytes(&bytes);
+        let line_starts = build_line_starts(&text);
+        let line_count = line_starts.len();
+        let word_count = count_words(&text);
+        let mtime = mtime_millis(&doc.path);
+        doc.text = text;
+        doc.line_starts = line_starts;
+        doc.encoding = encoding.to_string();
+        doc.had_errors = had_errors;
+        doc.line_count = line_count;
+        doc.word_count = word_count;
+        doc.version += 1;
+        doc.mtime = mtime;
+        Ok(doc.meta(doc_id))
+    }
+
     pub fn read_lines_sync(
         &self,
         doc_id: u64,
@@ -488,6 +527,18 @@ pub async fn close_document(doc_id: u64, state: State<'_, DocumentStore>) -> Res
     tauri::async_runtime::spawn_blocking(move || store.close_sync(doc_id))
         .await
         .map_err(|e| format!("close_document task failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn reload_document(
+    doc_id: u64,
+    expected_version: Option<u64>,
+    state: State<'_, DocumentStore>,
+) -> Result<DocumentMeta, String> {
+    let store = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.reload_sync(doc_id, expected_version))
+        .await
+        .map_err(|e| format!("reload_document task failed: {}", e))?
 }
 
 #[tauri::command]

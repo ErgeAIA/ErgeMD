@@ -295,6 +295,91 @@ fn read_lines_and_search_reject_stale_version() {
 }
 
 #[test]
+fn reload_document_keeps_doc_id_and_bumps_version() {
+    let temp = TempDoc::new("reload", "old one\nold two");
+    let meta = temp.open();
+    fs::write(&temp.path, "new one\nnew two\nnew three").unwrap();
+    let reloaded = temp
+        .store
+        .reload_sync(meta.doc_id, Some(meta.version))
+        .unwrap();
+    assert_eq!(reloaded.doc_id, meta.doc_id);
+    assert_eq!(reloaded.version, 2);
+    assert_eq!(reloaded.line_count, 3);
+    let lines = temp
+        .store
+        .read_lines_sync(meta.doc_id, 0, None, Some(2))
+        .unwrap();
+    assert_eq!(lines.lines, vec!["new one", "new two", "new three"]);
+
+    // 旧版本请求已过期
+    let err = temp
+        .store
+        .read_lines_sync(meta.doc_id, 0, None, Some(1))
+        .unwrap_err();
+    assert!(err.starts_with(STALE_VERSION_ERROR), "{err}");
+    let err = temp.store.reload_sync(meta.doc_id, Some(1)).unwrap_err();
+    assert!(err.starts_with(STALE_VERSION_ERROR), "{err}");
+}
+
+#[test]
+fn large_synthetic_document_paging_search_and_edit() {
+    // ~2MB 合成文档：验证多页读取、跨页搜索与范围编辑
+    let line_count = 40_000usize;
+    let mut content = String::new();
+    for i in 0..line_count {
+        if i == line_count - 1 {
+            content.push_str("last line needle-token 末行");
+        } else {
+            content.push_str(&format!(
+                "line {i:05} with some synthetic padding abcdefghijklmnopqrstuvwxyz\n"
+            ));
+        }
+    }
+    assert!(content.len() > 2_000_000);
+    let temp = TempDoc::new("large", &content);
+    let meta = temp.open();
+    assert_eq!(meta.line_count, line_count);
+    assert!(meta.byte_len > 2_000_000);
+
+    // 分页读取前 3000 行，每页 ≤1000 行
+    let mut read = 0usize;
+    while read < 3000 {
+        let page = temp
+            .store
+            .read_lines_sync(meta.doc_id, read as i64, Some(1000), Some(1))
+            .unwrap();
+        assert_eq!(page.lines.len(), 1000);
+        read += page.lines.len();
+    }
+    assert_eq!(read, 3000);
+
+    // 搜索末行唯一 token（跨过多个 1000 行分页）
+    let found = temp
+        .store
+        .search_sync(meta.doc_id, "needle-token", None, Some(10), Some(1))
+        .unwrap();
+    assert_eq!(found.matches.len(), 1);
+    assert_eq!(found.matches[0].line, line_count - 1);
+
+    // 编辑末行并写盘
+    let updated = temp
+        .store
+        .replace_lines_sync(
+            meta.doc_id,
+            (line_count - 1) as i64,
+            (line_count - 1) as i64,
+            "replaced last line",
+            Some(1),
+        )
+        .unwrap();
+    assert_eq!(updated.version, 2);
+    assert_eq!(updated.line_count, line_count);
+    let disk = fs::read_to_string(&temp.path).unwrap();
+    assert!(disk.ends_with("replaced last line"));
+}
+
+#[test]
 fn close_document_releases_session() {
     let temp = TempDoc::new("close", "a");
     let meta = temp.open();

@@ -48,6 +48,7 @@ import {
   shouldUseDocumentSession,
   openDocumentSession,
   registerDocumentSession,
+  reloadDocumentSession,
   closeDocumentSession,
   detachDocumentSession,
 } from "./utils/documentSession";
@@ -246,6 +247,12 @@ function App() {
     const tab = state.tabs.find((t) => t.file_path === path);
     const fileName = tab?.file_name ?? path.split(/[/\\]/).pop() ?? "Untitled";
     try {
+      const session = useDocumentStore.getState().sessions[path];
+      if (session && session.docId !== null) {
+        await reloadDocumentSession(path);
+        useReaderStore.getState().setFileChanged(null);
+        return;
+      }
       const result = await readMarkdown(path);
       state.openFile(path, fileName, result.content);
     } catch {

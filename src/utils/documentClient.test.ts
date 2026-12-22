@@ -13,6 +13,7 @@ import {
   detachDocumentSession,
   openDocumentSession,
   registerDocumentSession,
+  reloadDocumentSession,
   replaceSessionLines,
   shouldUseDocumentSession,
 } from "./documentSession";
@@ -223,6 +224,35 @@ describe("documentSession orchestration", () => {
     expect(session?.version).toBe(4);
     expect(session?.wordCount).toBe(12);
     expect(session?.lineCount).toBe(101);
+  });
+
+  it("reloadDocumentSession keeps docId, sends expectedVersion and updates meta", async () => {
+    registerDocumentSession(meta({ doc_id: 8, path: "/a.md", version: 2, word_count: 1 }));
+    invokeMock.mockResolvedValueOnce(
+      meta({ doc_id: 8, path: "/a.md", version: 3, word_count: 9, mtime: 456 }),
+    );
+    const reloaded = await reloadDocumentSession("/a.md");
+    expect(reloaded?.version).toBe(3);
+    expect(invokeMock).toHaveBeenCalledWith("reload_document", {
+      docId: 8,
+      expectedVersion: 2,
+    });
+    const session = useDocumentStore.getState().sessions["/a.md"];
+    expect(session?.docId).toBe(8);
+    expect(session?.version).toBe(3);
+    expect(session?.wordCount).toBe(9);
+    expect(session?.mtime).toBe(456);
+  });
+
+  it("reloadDocumentSession returns null for missing or detached session", async () => {
+    await expect(reloadDocumentSession("/none.md")).resolves.toBeNull();
+    registerDocumentSession(meta({ doc_id: 9, path: "/detached.md" }));
+    detachDocumentSession("/detached.md");
+    await expect(reloadDocumentSession("/detached.md")).resolves.toBeNull();
+    expect(invokeMock).not.toHaveBeenCalledWith(
+      "reload_document",
+      expect.anything(),
+    );
   });
 
   it("returns null from replaceSessionLines when no session exists", async () => {

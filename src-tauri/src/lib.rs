@@ -219,6 +219,7 @@ pub fn run() {
             commands::read_file,
             commands::document::open_document,
             commands::document::close_document,
+            commands::document::reload_document,
             commands::document::read_document_lines,
             commands::document::replace_document_lines,
             commands::document::search_document,

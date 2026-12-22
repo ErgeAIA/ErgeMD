@@ -7,40 +7,31 @@ import { ViteImageOptimizer } from "vite-plugin-image-optimizer";
 
 const host = process.env.TAURI_DEV_HOST;
 
-/**
- * 构建期断言：mermaid 运行时必须保持懒加载。
- *
- * 曾把 mermaid / @mermaid-js / cytoscape / dagre-d3-es / d3 合并进单个分块，
- * Rollup 会把入口同样静态需要的 lodash-es 与 Vite preload helper 并进该分块，
- * 导致入口静态 import 整个 ~9MB 分块、index.html 也预加载它，
- * 欢迎页就解析执行，渲染进程多占约 60–90MB。
- */
-function assertMermaidStaysLazy(): Plugin {
-  const mermaidModule =
-    /node_modules[\\/](?:mermaid|@mermaid-js|cytoscape|dagre-d3-es|d3(?:-[a-z0-9-]+)?)[\\/]/i;
+interface LazyGroup {
+  label: string;
+  modulePattern: RegExp;
+}
 
+/**
+ * 构建期断言：指定运行时必须保持懒加载（不得被入口静态 import 或 index.html 预加载）。
+ *
+ * mermaid：曾合并进单个 ~9MB 分块并被入口静态拉入，欢迎页即解析执行。
+ * katex / highlight.js：只能经动态 import 按需加载，避免首屏下载和解析。
+ */
+function assertModulesStayLazy(
+  ruleName: string,
+  groups: LazyGroup[],
+): Plugin {
   return {
-    name: "ergemd:assert-mermaid-lazy",
+    name: `ergemd:${ruleName}`,
     apply: "build",
     writeBundle(options, bundle) {
       const chunks = Object.values(bundle).filter(
         (item) => item.type === "chunk",
       );
-      const mermaidFiles = new Set(
-        chunks
-          .filter((chunk) =>
-            chunk.moduleIds.some((id) => mermaidModule.test(id)),
-          )
-          .map((chunk) => chunk.fileName),
-      );
-      const errors: string[] = [];
-
-      if (mermaidFiles.size === 0) {
-        errors.push("未在构建产物中找到 mermaid 运行时，断言规则可能已失效");
-      }
+      const byFile = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
 
       // 从入口沿静态 import 走一遍：能走到的分块都会随启动一起加载执行
-      const byFile = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
       const staticReachable = new Set<string>();
       const queue = chunks
         .filter((chunk) => chunk.isEntry)
@@ -53,11 +44,6 @@ function assertMermaidStaysLazy(): Plugin {
           queue.push(dep);
         }
       }
-      mermaidFiles.forEach((file) => {
-        if (staticReachable.has(file)) {
-          errors.push(`入口静态可达 mermaid 分块 ${file}，会随启动一起加载执行`);
-        }
-      });
 
       // index.html 的 preload / script 引用同样会在启动时请求对应分块
       const htmlFile = path.resolve(options.dir ?? "dist", "index.html");
@@ -76,20 +62,72 @@ function assertMermaidStaysLazy(): Plugin {
           refMatch[1].replace(/^\.?\//, "").replace(/^assets\//, ""),
         );
       }
-      mermaidFiles.forEach((file) => {
-        const name = file.replace(/^assets\//, "");
-        if (refs.some((ref) => ref === name)) {
-          errors.push(`index.html 预加载/引用了 mermaid 分块 ${file}`);
+
+      const errors: string[] = [];
+      for (const group of groups) {
+        const files = new Set(
+          chunks
+            .filter((chunk) =>
+              chunk.moduleIds.some((id) => group.modulePattern.test(id)),
+            )
+            .map((chunk) => chunk.fileName),
+        );
+        if (files.size === 0) {
+          errors.push(`未在构建产物中找到 ${group.label} 运行时，断言规则可能已失效`);
         }
-      });
+        files.forEach((file) => {
+          if (staticReachable.has(file)) {
+            errors.push(
+              `入口静态可达 ${group.label} 分块 ${file}，会随启动一起加载执行`,
+            );
+          }
+          const importedCss = (
+            byFile.get(file) as
+              | { viteMetadata?: { importedCss?: Set<string> } }
+              | undefined
+          )?.viteMetadata?.importedCss;
+          const assetNames = new Set<string>([file.replace(/^assets\//, "")]);
+          importedCss?.forEach((css) =>
+            assetNames.add(css.replace(/^assets\//, "")),
+          );
+          assetNames.forEach((name) => {
+            if (refs.some((ref) => ref === name)) {
+              errors.push(
+                `index.html 预加载/引用了 ${group.label} 资源 ${file}`,
+              );
+            }
+          });
+        });
+      }
 
       if (errors.length > 0) {
         throw new Error(
-          `[ergemd:assert-mermaid-lazy] mermaid 必须保持懒加载：\n- ${errors.join("\n- ")}`,
+          `[ergemd:${ruleName}] ${groups.map((g) => g.label).join("/")} 必须保持懒加载：\n- ${errors.join("\n- ")}`,
         );
       }
     },
   };
+}
+
+function assertMermaidStaysLazy(): Plugin {
+  const mermaidModule =
+    /node_modules[\\/](?:mermaid|@mermaid-js|cytoscape|dagre-d3-es|d3(?:-[a-z0-9-]+)?)[\\/]/i;
+  return assertModulesStayLazy("assert-mermaid-lazy", [
+    { label: "mermaid", modulePattern: mermaidModule },
+  ]);
+}
+
+function assertStartupAssetsStayLazy(): Plugin {
+  return assertModulesStayLazy("assert-startup-assets-lazy", [
+    {
+      label: "katex",
+      modulePattern: /node_modules[\\/](?:katex|rehype-katex|remark-math)[\\/]/i,
+    },
+    {
+      label: "highlight.js",
+      modulePattern: /node_modules[\\/]highlight\.js[\\/]/i,
+    },
+  ]);
 }
 
 export default defineConfig(async () => ({
@@ -97,6 +135,7 @@ export default defineConfig(async () => ({
     react(),
     tailwindcss(),
     assertMermaidStaysLazy(),
+    assertStartupAssetsStayLazy(),
     ViteImageOptimizer({
       png: { quality: 80 },
       jpeg: { quality: 80 },
@@ -137,7 +176,15 @@ export default defineConfig(async () => ({
           // lodash-es 与 preload helper 并进该分块，反而变成启动即加载。
           // 交给 Rollup 按动态导入自动拆成异步分块，由 assertMermaidStaysLazy 兜底。
 
-          if (id.includes("/node_modules/katex/")) {
+          // 数学运行时整体归入 katex 异步分块：若把 rehype-katex / remark-math
+          // 留在 markdown 静态分块，它们对 katex 的静态 import 会把入口也静态拉向 katex。
+          if (
+            id.includes("/node_modules/katex/") ||
+            id.includes("/node_modules/rehype-katex/") ||
+            id.includes("/node_modules/remark-math/") ||
+            id.includes("/node_modules/mdast-util-math/") ||
+            id.includes("/node_modules/micromark-extension-math/")
+          ) {
             return "katex";
           }
 
