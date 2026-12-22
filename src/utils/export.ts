@@ -2,7 +2,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useFileStore } from "@/stores/fileStore";
 import { useReaderStore } from "@/stores/readerStore";
-import { renderMermaidForExport } from "@/components/reader/MermaidDiagram";
 import { decodeBlockDataRaw } from "@/utils/quickEditLines";
 import { buildExportStyles } from "./exportStyles";
 import { queryActiveMarkdownBody } from "./domUtils";
@@ -202,6 +201,9 @@ async function renderUnrenderedMermaidBlocks(): Promise<void> {
 
     renderTasks.push(
       (async () => {
+        const { renderMermaidForExport } = await import(
+          "@/components/reader/MermaidDiagram"
+        );
         const svg = await renderMermaidForExport(chart);
         if (!svg) return;
 

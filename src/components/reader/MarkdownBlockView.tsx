@@ -1,7 +1,15 @@
 import { useQuickEdit } from "@/hooks/useQuickEdit";
 import { useSettingsStore } from "@/stores/settingsStore";
 import type { MarkdownBlock } from "@/types/markdownBlock";
-import React, { memo, useEffect, useId, useMemo, useState } from "react";
+import React, {
+  Suspense,
+  lazy,
+  memo,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema, type Options } from "rehype-sanitize";
@@ -17,8 +25,9 @@ import {
 import CodeBlock from "./CodeBlock";
 import ContextMenuImage from "./ContextMenuImage";
 import ContextMenuLink from "./ContextMenuLink";
-import LazyMermaidBlock from "./LazyMermaidBlock";
-import LazyPlantUMLBlock from "./LazyPlantUMLBlock";
+// 图表组件及其渲染器整体按需拆分：无 mermaid/plantuml 块的文档不加载这些分块
+const LazyMermaidBlock = lazy(() => import("./LazyMermaidBlock"));
+const LazyPlantUMLBlock = lazy(() => import("./LazyPlantUMLBlock"));
 import {
   useObsidianModule,
   preprocessObsidianSyntax,
@@ -207,12 +216,16 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
           data-block-type="mermaid"
           data-raw={encodeBlockDataRaw(block.raw, block.startLine, block.endLine)}
         >
-          <LazyMermaidBlock
-            code={code}
-            raw={block.raw}
-            startLine={block.startLine}
-            endLine={block.endLine}
-          />
+          <Suspense
+            fallback={<div data-block-type="mermaid" className="my-4" />}
+          >
+            <LazyMermaidBlock
+              code={code}
+              raw={block.raw}
+              startLine={block.startLine}
+              endLine={block.endLine}
+            />
+          </Suspense>
         </div>
       );
     }
@@ -227,12 +240,16 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
           data-block-type="plantuml"
           data-raw={encodeBlockDataRaw(block.raw, block.startLine, block.endLine)}
         >
-          <LazyPlantUMLBlock
-            code={code}
-            raw={block.raw}
-            startLine={block.startLine}
-            endLine={block.endLine}
-          />
+          <Suspense
+            fallback={<div data-block-type="plantuml" className="my-4" />}
+          >
+            <LazyPlantUMLBlock
+              code={code}
+              raw={block.raw}
+              startLine={block.startLine}
+              endLine={block.endLine}
+            />
+          </Suspense>
         </div>
       );
     }
@@ -582,7 +599,11 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
             const codeString = String(
               (child.props as { children?: React.ReactNode }).children,
             ).replace(/\n$/, "");
-            return <LazyMermaidBlock code={codeString} />;
+            return (
+              <Suspense fallback={<div data-block-type="mermaid" />}>
+                <LazyMermaidBlock code={codeString} />
+              </Suspense>
+            );
           }
           return <pre {...rest}>{children}</pre>;
         },

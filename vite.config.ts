@@ -111,9 +111,12 @@ function assertModulesStayLazy(
 
 function assertMermaidStaysLazy(): Plugin {
   const mermaidModule =
-    /node_modules[\\/](?:mermaid|@mermaid-js|cytoscape|dagre-d3-es|d3(?:-[a-z0-9-]+)?)[\\/]/i;
+    /(?:node_modules[\\/](?:mermaid|@mermaid-js|cytoscape|dagre-d3-es|d3(?:-[a-z0-9-]+)?)[\\/]|components[\\/]reader[\\/](?:Lazy)?Mermaid(?:Diagram|Block)\.tsx)/i;
+  const plantumlModule =
+    /(?:node_modules[\\/]@plantuml[\\/]|components[\\/]reader[\\/](?:Lazy)?PlantUML(?:Diagram|Block)\.tsx)/i;
   return assertModulesStayLazy("assert-mermaid-lazy", [
     { label: "mermaid", modulePattern: mermaidModule },
+    { label: "plantuml", modulePattern: plantumlModule },
   ]);
 }
 
