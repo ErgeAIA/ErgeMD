@@ -1,4 +1,4 @@
-use ergemd_lib::commands::{count_words, is_cjk};
+use ergemd_lib::commands::{count_lines, count_words, is_cjk};
 
 #[test]
 fn counts_english_words() {
@@ -54,6 +54,15 @@ fn parity_with_frontend_display_rules() {
     for (sample, expected) in cases {
         assert_eq!(count_words(sample), expected, "sample={sample:?}");
     }
+}
+
+#[test]
+fn count_lines_matches_count_lines_semantics() {
+    assert_eq!(count_lines(""), 0);
+    assert_eq!(count_lines("a"), 1);
+    assert_eq!(count_lines("a\n"), 2);
+    assert_eq!(count_lines("a\r\nb\r\n"), 3);
+    assert_eq!(count_lines("\n\n"), 3);
 }
 
 #[test]

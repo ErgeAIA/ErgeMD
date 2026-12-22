@@ -373,13 +373,15 @@ const ReadingArea = memo(
                 margin: "0 auto",
               }}
             >
-              {useVirtual ? (
+              {session && session.docId === null ? (
+                <div style={{ padding: "1em", minHeight: "1em" }} />
+              ) : useVirtual ? (
                 <VirtualMarkdownView
                   ref={virtualMarkdownRef}
                   filePath={filePath}
                   content={content}
                   totalLines={lineCount}
-                  docId={session?.docId}
+                  docId={session?.docId ?? undefined}
                   docVersion={session?.version}
                   scrollContainerRef={scrollContainerRef}
                   onTocReady={setVirtualTocItems}

@@ -49,6 +49,7 @@ import {
   openDocumentSession,
   registerDocumentSession,
   closeDocumentSession,
+  detachDocumentSession,
 } from "./utils/documentSession";
 import { closeDocument, fetchAllDocumentText } from "./utils/documentClient";
 
@@ -200,7 +201,6 @@ function App() {
     if (meta) {
       // 小文档保留旧快路径：释放刚建立的 Rust 会话，继续用 read_file 整串读取
       void closeDocument(meta.doc_id).catch(() => {});
-      await setMtime(path, meta.mtime);
     }
     // 清掉同路径可能残留的旧文档会话（例如文件缩小回阈值以下或功能开关被关闭）
     closeDocumentSession(path);
@@ -210,11 +210,12 @@ function App() {
       word_count: number;
       encoding: string;
       had_errors: boolean;
+      line_count: number;
+      mtime: number;
     }>("read_file", { path });
 
-    if (!meta) {
-      await setMtime(path);
-    }
+    const knownMtime = meta && meta.mtime > 0 ? meta.mtime : result.mtime;
+    await setMtime(path, knownMtime);
     notifyEncoding(result.encoding, result.had_errors);
     return result;
   }, []);
@@ -411,7 +412,7 @@ function App() {
 
   // TOC：小文档用 extractTOC 生成；
   // 大文档（虚拟模式）跳过全文扫描——TOC 由 VirtualMarkdownView 的解析器单源产出（审计 M1/M2）
-  const activeSessionId = activeSession?.docId;
+  const hasActiveSession = activeSession !== undefined;
   const activeSessionLineCount = activeSession?.lineCount;
   const activeSessionVersion = activeSession?.version;
   const activeSessionMtime = activeSession?.mtime;
@@ -422,7 +423,7 @@ function App() {
     }
   }, [currentFilePath, activeSessionMtime]);
   useEffect(() => {
-    if (activeSessionId !== undefined && activeSessionLineCount !== undefined) {
+    if (hasActiveSession && activeSessionLineCount !== undefined) {
       setTOCItems([]);
       setTOCMeta({ totalLogicalLength: Math.max(activeSessionLineCount, 1) });
       return;
@@ -446,7 +447,7 @@ function App() {
     setTOCMeta(meta);
   }, [
     currentContent,
-    activeSessionId,
+    hasActiveSession,
     activeSessionLineCount,
     activeSessionVersion,
     setTOCItems,
@@ -579,7 +580,7 @@ function App() {
     const session = filePath
       ? useDocumentStore.getState().sessions[filePath]
       : undefined;
-    if (!session) return "";
+    if (!session || session.docId === null) return "";
     try {
       return await fetchAllDocumentText(session.docId, session.version);
     } catch {
@@ -946,6 +947,47 @@ function App() {
     }
     return tabs.filter((tab) => residentIds.has(tab.id));
   }, [tabs, activeTabId, recentTabIds]);
+
+  // Rust 文档会话与常驻 Tab 生命周期绑定（DEC-032）：非常驻 Tab 释放 Rust 文档，
+  // 只保留元数据；切回后由下方 effect 重开，避免多 Tab 大文档常驻内存叠加。
+  const residentSessionPathsKey = JSON.stringify(
+    Array.from(
+      new Set([
+        ...residentTabs.map((tab) => tab.file_path),
+        ...(currentFilePath ? [currentFilePath] : []),
+      ]),
+    ),
+  );
+  useEffect(() => {
+    const keep = new Set<string>(JSON.parse(residentSessionPathsKey));
+    const sessions = useDocumentStore.getState().sessions;
+    for (const path of Object.keys(sessions)) {
+      if (!keep.has(path)) {
+        detachDocumentSession(path);
+      }
+    }
+  }, [residentSessionPathsKey]);
+
+  const activeSessionDetached =
+    activeSession !== undefined && activeSession.docId === null;
+  const reopeningSessionPathsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!currentFilePath || !activeSessionDetached) return;
+    if (reopeningSessionPathsRef.current.has(currentFilePath)) return;
+    const path = currentFilePath;
+    reopeningSessionPathsRef.current.add(path);
+    void (async () => {
+      const meta = await openDocumentSession(path);
+      reopeningSessionPathsRef.current.delete(path);
+      if (!meta) return;
+      const current = useDocumentStore.getState().sessions[path];
+      if (!current || current.docId !== null) {
+        void closeDocument(meta.doc_id).catch(() => {});
+        return;
+      }
+      registerDocumentSession(meta);
+    })();
+  }, [currentFilePath, activeSessionDetached]);
 
   return (
     <AppLayout>

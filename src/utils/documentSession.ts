@@ -55,10 +55,19 @@ export async function openDocumentSession(
 export function registerDocumentSession(meta: DocumentMeta): void {
   const store = useDocumentStore.getState();
   const prev = store.sessions[meta.path];
-  if (prev && prev.docId !== meta.doc_id) {
+  if (prev && prev.docId !== null && prev.docId !== meta.doc_id) {
     void closeDocument(prev.docId).catch(() => {});
   }
   store.setSession(meta);
+}
+
+/** 非常驻 Tab：释放 Rust 侧文档但保留元数据，激活时再按需重开 */
+export function detachDocumentSession(path: string): void {
+  const store = useDocumentStore.getState();
+  const session = store.sessions[path];
+  if (!session || session.docId === null) return;
+  store.detachSession(path);
+  void closeDocument(session.docId).catch(() => {});
 }
 
 export function closeDocumentSession(path: string): void {
@@ -66,7 +75,9 @@ export function closeDocumentSession(path: string): void {
   const session = store.sessions[path];
   if (!session) return;
   store.removeSession(path);
-  void closeDocument(session.docId).catch(() => {});
+  if (session.docId !== null) {
+    void closeDocument(session.docId).catch(() => {});
+  }
 }
 
 /**
@@ -82,6 +93,9 @@ export async function replaceSessionLines(
   const store = useDocumentStore.getState();
   const session = store.sessions[path];
   if (!session) return null;
+  if (session.docId === null) {
+    throw new Error("Document session is not loaded");
+  }
   const meta = await replaceDocumentLines(
     session.docId,
     startLine,

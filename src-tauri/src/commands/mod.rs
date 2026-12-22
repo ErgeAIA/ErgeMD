@@ -25,6 +25,8 @@ pub struct ReadFileResult {
     pub word_count: usize,
     pub encoding: String,
     pub had_errors: bool,
+    pub line_count: usize,
+    pub mtime: u64,
 }
 
 /// 解码顺序：BOM → 严格 UTF-8 → GB18030 → UTF-8 lossy 兜底。
@@ -61,18 +63,39 @@ pub fn decode_markdown_bytes(bytes: &[u8]) -> (String, &'static str, bool) {
     (text.into_owned(), "utf-8", had_errors)
 }
 
+/// 行数口径与前端 `countLines` 一致：空串 0 行，其余为换行数 + 1。
+pub fn count_lines(content: &str) -> usize {
+    if content.is_empty() {
+        return 0;
+    }
+    content.bytes().filter(|&b| b == b'\n').count() + 1
+}
+
 #[tauri::command]
 pub async fn read_file(path: String) -> Result<ReadFileResult, String> {
     validate_path(&path)?;
-    let bytes = fs::read(&path).map_err(|e| format!("Failed to read file: {}", e))?;
-    let (content, encoding, had_errors) = decode_markdown_bytes(&bytes);
-    let word_count = count_words(&content);
-    Ok(ReadFileResult {
-        content,
-        word_count,
-        encoding: encoding.to_string(),
-        had_errors,
+    tauri::async_runtime::spawn_blocking(move || -> Result<ReadFileResult, String> {
+        let bytes = fs::read(&path).map_err(|e| format!("Failed to read file: {}", e))?;
+        let (content, encoding, had_errors) = decode_markdown_bytes(&bytes);
+        let word_count = count_words(&content);
+        let line_count = count_lines(&content);
+        let mtime = fs::metadata(&path)
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        Ok(ReadFileResult {
+            content,
+            word_count,
+            encoding: encoding.to_string(),
+            had_errors,
+            line_count,
+            mtime,
+        })
     })
+    .await
+    .map_err(|e| format!("read_file task failed: {}", e))?
 }
 
 #[tauri::command]

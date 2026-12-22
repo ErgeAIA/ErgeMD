@@ -10,6 +10,7 @@ import {
 } from "./documentClient";
 import {
   closeDocumentSession,
+  detachDocumentSession,
   openDocumentSession,
   registerDocumentSession,
   replaceSessionLines,
@@ -227,6 +228,33 @@ describe("documentSession orchestration", () => {
   it("returns null from replaceSessionLines when no session exists", async () => {
     await expect(replaceSessionLines("/missing.md", 0, 0, "x")).resolves.toBeNull();
     expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("detaches non-resident sessions while preserving metadata for reopen", async () => {
+    const closed: number[] = [];
+    invokeMock.mockImplementation(async (cmd, args) => {
+      if (cmd === "close_document") {
+        closed.push((args as { docId: number }).docId);
+      }
+      return null;
+    });
+    registerDocumentSession(meta({ doc_id: 11, path: "/large.md", version: 4 }));
+    detachDocumentSession("/large.md");
+    const detached = useDocumentStore.getState().sessions["/large.md"];
+    expect(detached?.docId).toBeNull();
+    expect(detached?.version).toBe(4);
+    expect(detached?.wordCount).toBe(10);
+    expect(closed).toEqual([11]);
+
+    // 已释放的会话不可编辑，避免旧 content 路径误写整篇空内容
+    await expect(replaceSessionLines("/large.md", 0, 0, "x")).rejects.toThrow(
+      "not loaded",
+    );
+    // 重复 detach / close 不重复释放
+    detachDocumentSession("/large.md");
+    closeDocumentSession("/large.md");
+    expect(closed).toEqual([11]);
+    expect(useDocumentStore.getState().sessions["/large.md"]).toBeUndefined();
   });
 
   it("respects the dev feature switch and line threshold", () => {

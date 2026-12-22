@@ -3,7 +3,8 @@ import type { DocumentMeta } from "@/utils/documentClient";
 
 export interface DocumentSession {
   path: string;
-  docId: number;
+  /** null 表示非常驻 Tab 的会话已从 Rust 释放，激活时按需重开 */
+  docId: number | null;
   encoding: string;
   hadErrors: boolean;
   wordCount: number;
@@ -17,6 +18,7 @@ interface DocumentState {
   sessions: Record<string, DocumentSession>;
   setSession: (meta: DocumentMeta) => void;
   updateSessionMeta: (meta: DocumentMeta) => void;
+  detachSession: (path: string) => void;
   removeSession: (path: string) => void;
 }
 
@@ -51,6 +53,19 @@ export const useDocumentStore = create<DocumentState>((set) => ({
     set((state) => ({
       sessions: { ...state.sessions, [meta.path]: toSession(meta) },
     }));
+  },
+
+  detachSession: (path) => {
+    set((state) => {
+      const current = state.sessions[path];
+      if (!current || current.docId === null) return state;
+      return {
+        sessions: {
+          ...state.sessions,
+          [path]: { ...current, docId: null },
+        },
+      };
+    });
   },
 
   removeSession: (path) => {

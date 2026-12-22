@@ -305,12 +305,18 @@ const SearchBar: React.FC = memo(() => {
       const session = currentFilePath
         ? useDocumentStore.getState().sessions[currentFilePath]
         : undefined;
-      if (scrollToLine && session && pagedVersion !== undefined) {
+      const sessionDocId = session?.docId ?? null;
+      if (
+        scrollToLine &&
+        session &&
+        sessionDocId !== null &&
+        pagedVersion !== undefined
+      ) {
         activeQueryRef.current = query;
         void (async () => {
           try {
             const hits = await searchAllDocument(
-              session.docId,
+              sessionDocId,
               query,
               session.version,
             );

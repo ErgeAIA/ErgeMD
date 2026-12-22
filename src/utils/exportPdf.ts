@@ -14,7 +14,7 @@ async function doExportPdf(grayscale: boolean): Promise<void> {
     ? useDocumentStore.getState().sessions[fileStore.currentFilePath]
     : undefined;
 
-  if ((!content || !content.trim()) && !session) {
+  if ((!content || !content.trim()) && (!session || session.docId === null)) {
     useReaderStore.getState().addToast({ type: "error", message: "没有可导出的内容" });
     return;
   }
