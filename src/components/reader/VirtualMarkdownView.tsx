@@ -500,6 +500,7 @@ const VirtualMarkdownView = React.forwardRef<
                 key={index}
                 block={block}
                 referenceDefinitions={exportRefDefs}
+                hideDataRaw
               />
             ))}
           </div>

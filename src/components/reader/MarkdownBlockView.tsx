@@ -152,10 +152,12 @@ function urlTransformAllowDataImages(url: string): string {
 interface MarkdownBlockViewProps {
   block: MarkdownBlock;
   referenceDefinitions?: string;
+  /** 导出全量渲染时跳过 data-raw 编码副本，降低大文档导出 DOM 峰值内存 */
+  hideDataRaw?: boolean;
 }
 
 const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
-  ({ block, referenceDefinitions }) => {
+  ({ block, referenceDefinitions, hideDataRaw = false }) => {
     // 每个块一个唯一渐变 id：同一文档多个分隔线时不再重复 DOM id
     const hrGradientId = useId();
     const { startEdit } = useQuickEdit();
@@ -177,6 +179,19 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
       () => buildRehypePlugins(katexRuntime),
       [katexRuntime],
     );
+    // 导出模式跳过普通块的 data-raw，避免整篇源码经 URI 编码后常驻 DOM；
+    // mermaid 保留 data-raw 作为导出兜底取回图表的最后来源。
+    const rawDataAttr = (
+      raw: string,
+      startLine?: number,
+      endLine?: number,
+    ): string | undefined => {
+      if (hideDataRaw && block.type !== "mermaid") return undefined;
+      if (startLine !== undefined && endLine !== undefined) {
+        return encodeBlockDataRaw(raw, startLine, endLine);
+      }
+      return encodeURIComponent(raw);
+    };
 
     // ── Heading block：使用 ReactMarkdown 渲染，支持链接等内联元素 ──
     if (block.type === "heading") {
@@ -192,7 +207,7 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
         <div
           data-block-type="heading"
           data-toc-id={block.tocId}
-          data-raw={encodeURIComponent(block.raw)}
+          data-raw={rawDataAttr(block.raw)}
           className="markdown-body"
         >
           <ReactMarkdown
@@ -214,7 +229,7 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
       return (
         <div
           data-block-type="mermaid"
-          data-raw={encodeBlockDataRaw(block.raw, block.startLine, block.endLine)}
+          data-raw={rawDataAttr(block.raw, block.startLine, block.endLine)}
         >
           <Suspense
             fallback={<div data-block-type="mermaid" className="my-4" />}
@@ -238,7 +253,7 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
       return (
         <div
           data-block-type="plantuml"
-          data-raw={encodeBlockDataRaw(block.raw, block.startLine, block.endLine)}
+          data-raw={rawDataAttr(block.raw, block.startLine, block.endLine)}
         >
           <Suspense
             fallback={<div data-block-type="plantuml" className="my-4" />}
@@ -259,7 +274,7 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
       return (
         <div
           data-block-type="math"
-          data-raw={encodeURIComponent(block.raw)}
+          data-raw={rawDataAttr(block.raw)}
           className="my-4"
         >
           <ReactMarkdown
@@ -283,7 +298,7 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
       return (
         <div
           data-block-type="frontmatter"
-          data-raw={encodeBlockDataRaw(block.raw, block.startLine, block.endLine)}
+          data-raw={rawDataAttr(block.raw, block.startLine, block.endLine)}
           onDoubleClick={(e) => {
             const target = e.target as HTMLElement;
             if (target.closest("a, button, input, select, textarea")) return;
@@ -300,7 +315,7 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
       return (
         <div
           style={{ margin: "2em 0" }}
-          data-raw={encodeBlockDataRaw(block.raw, block.startLine, block.endLine)}
+          data-raw={rawDataAttr(block.raw, block.startLine, block.endLine)}
         >
           <svg
             width="100%"
@@ -806,11 +821,7 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
       <div
         className="markdown-body"
         data-block-type={block.type}
-        data-raw={encodeBlockDataRaw(
-          block.raw,
-          block.startLine,
-          block.endLine,
-        )}
+        data-raw={rawDataAttr(block.raw, block.startLine, block.endLine)}
         onDoubleClick={(e) => {
           const target = e.target as HTMLElement;
           if (

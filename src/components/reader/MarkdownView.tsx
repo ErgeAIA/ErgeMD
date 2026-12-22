@@ -12,6 +12,7 @@ interface MarkdownViewProps {
 const MarkdownView: React.FC<MarkdownViewProps> = ({ content }) => {
   const { startEdit } = useQuickEdit();
   const quickEditSignal = useReaderStore((s) => s.quickEditSignal);
+  const exportMode = useReaderStore((s) => s.exportMode);
 
   // 监听右键菜单"编辑此段落"信号
   React.useEffect(() => {
@@ -57,6 +58,7 @@ const MarkdownView: React.FC<MarkdownViewProps> = ({ content }) => {
           key={index}
           block={block}
           referenceDefinitions={referenceDefinitions}
+          hideDataRaw={exportMode}
         />
       ))}
     </div>
