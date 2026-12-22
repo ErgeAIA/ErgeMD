@@ -13,21 +13,33 @@ export function countWords(text: string): number {
   if (!text) return 0;
 
   let count = 0;
-
-  // 统计 CJK 字符数
-  const cjkRegex = /[\u4e00-\u9fff\u3400-\u4dbf\u3000-\u303f\uff00-\uffef]/g;
-  const cjkMatches = text.match(cjkRegex);
-  if (cjkMatches) {
-    count += cjkMatches.length;
-  }
-
-  // 移除 CJK 字符后统计英文单词
-  const nonCjkText = text.replace(cjkRegex, " ");
-  // 匹配连续的字母/数字组合
-  const wordRegex = /[a-zA-Z0-9]+/g;
-  const wordMatches = nonCjkText.match(wordRegex);
-  if (wordMatches) {
-    count += wordMatches.length;
+  let inWord = false;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    // CJK 字符与全角符号：每个字符算一个字，并作为英文单词分隔符
+    const isCjk =
+      (code >= 0x4e00 && code <= 0x9fff) ||
+      (code >= 0x3400 && code <= 0x4dbf) ||
+      (code >= 0x3000 && code <= 0x303f) ||
+      (code >= 0xff00 && code <= 0xffef);
+    if (isCjk) {
+      count++;
+      inWord = false;
+      continue;
+    }
+    // 连续 ASCII 字母/数字算一个词；其他字符只作为分隔符
+    const isWordChar =
+      (code >= 0x30 && code <= 0x39) ||
+      (code >= 0x41 && code <= 0x5a) ||
+      (code >= 0x61 && code <= 0x7a);
+    if (isWordChar) {
+      if (!inWord) {
+        count++;
+        inWord = true;
+      }
+    } else {
+      inWord = false;
+    }
   }
 
   return count;

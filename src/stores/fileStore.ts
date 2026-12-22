@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { TabInfo, TocItem, TOCMeta } from "../types";
 import { flushReadingProgress } from "../utils/readingProgress";
+import { closeDocumentSession } from "../utils/documentSession";
 
 // ===== 扩展 TocItem，添加 isActive 运行时字段 =====
 interface TocItemWithActive extends TocItem {
@@ -172,6 +173,9 @@ export const useFileStore = create<FileState>()(
           currentContent: newContent,
           currentFilePath: newFilePath,
         });
+        if (closingTab?.file_path) {
+          closeDocumentSession(closingTab.file_path);
+        }
       },
 
       // 更新当前标签页内容（快速编辑保存后调用）

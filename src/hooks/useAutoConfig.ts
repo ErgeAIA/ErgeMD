@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useFileStore } from "@/stores/fileStore";
+import { useDocumentStore } from "@/stores/documentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import {
   countLines,
@@ -20,6 +21,10 @@ const DOWNGRADE_THRESHOLD = 3;
  */
 export function useAutoConfig(): void {
   const currentFilePath = useFileStore((s) => s.currentFilePath);
+  const session = useDocumentStore((s) =>
+    currentFilePath ? s.sessions[currentFilePath] : undefined,
+  );
+  const sessionLineCount = session?.lineCount;
   const configLevel = useSettingsStore((s) => s.configLevel);
   const setAutoEffectiveLevel = useSettingsStore((s) => s.setAutoEffectiveLevel);
   const downgradeAutoLevel = useSettingsStore((s) => s.downgradeAutoLevel);
@@ -28,10 +33,11 @@ export function useAutoConfig(): void {
   useEffect(() => {
     if (configLevel !== "auto") return;
     const { currentContent } = useFileStore.getState();
-    const lines = countLines(currentContent);
+    const lines =
+      sessionLineCount !== undefined ? sessionLineCount : countLines(currentContent);
     const device = readDeviceProfile();
     setAutoEffectiveLevel(resolveAutoLevel({ lines, ...device }));
-  }, [currentFilePath, configLevel, setAutoEffectiveLevel]);
+  }, [currentFilePath, sessionLineCount, configLevel, setAutoEffectiveLevel]);
 
   useEffect(() => {
     if (configLevel !== "auto") return;

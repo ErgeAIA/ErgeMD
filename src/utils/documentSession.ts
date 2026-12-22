@@ -1,0 +1,94 @@
+import { useDocumentStore } from "@/stores/documentStore";
+import { PresetConfigs } from "@/config/readerConfig";
+import {
+  closeDocument,
+  openDocument,
+  replaceDocumentLines,
+  type DocumentMeta,
+} from "./documentClient";
+
+/**
+ * 大文档走 Rust 文档会话的最小行数：取最高性能档的虚拟阈值（15000），
+ * 保证在任何性能档位下虚拟视图都会启用，且小文档继续走原有快路径。
+ */
+export const DOCUMENT_SESSION_MIN_LINES =
+  PresetConfigs.high.performance.virtualThreshold;
+
+const FEATURE_FLAG_KEY = "ergemd:document-session";
+
+/**
+ * 开发/排障开关：localStorage["ergemd:document-session"] = "off" 可强制回退旧读取路径，
+ * 用于本地 A/B 对比；不是用户设置项。
+ */
+export function isDocumentSessionDisabled(): boolean {
+  try {
+    return localStorage.getItem(FEATURE_FLAG_KEY) === "off";
+  } catch {
+    return false;
+  }
+}
+
+export function shouldUseDocumentSession(lineCount: number): boolean {
+  return !isDocumentSessionDisabled() && lineCount >= DOCUMENT_SESSION_MIN_LINES;
+}
+
+export async function openDocumentSession(
+  path: string,
+): Promise<DocumentMeta | null> {
+  if (isDocumentSessionDisabled()) return null;
+  try {
+    const meta = await openDocument(path);
+    if (
+      !meta ||
+      typeof meta.doc_id !== "number" ||
+      typeof meta.line_count !== "number"
+    ) {
+      return null;
+    }
+    return meta;
+  } catch {
+    return null;
+  }
+}
+
+/** 注册新的文档会话；同一路径的旧会话会被释放。 */
+export function registerDocumentSession(meta: DocumentMeta): void {
+  const store = useDocumentStore.getState();
+  const prev = store.sessions[meta.path];
+  if (prev && prev.docId !== meta.doc_id) {
+    void closeDocument(prev.docId).catch(() => {});
+  }
+  store.setSession(meta);
+}
+
+export function closeDocumentSession(path: string): void {
+  const store = useDocumentStore.getState();
+  const session = store.sessions[path];
+  if (!session) return;
+  store.removeSession(path);
+  void closeDocument(session.docId).catch(() => {});
+}
+
+/**
+ * 对当前文档会话按行范围替换并写盘，返回更新后的元数据。
+ * 无会话时返回 null，调用方走旧 content 路径。
+ */
+export async function replaceSessionLines(
+  path: string,
+  startLine: number,
+  endLine: number,
+  replacement: string,
+): Promise<DocumentMeta | null> {
+  const store = useDocumentStore.getState();
+  const session = store.sessions[path];
+  if (!session) return null;
+  const meta = await replaceDocumentLines(
+    session.docId,
+    startLine,
+    endLine,
+    replacement,
+    session.version,
+  );
+  store.updateSessionMeta(meta);
+  return meta;
+}

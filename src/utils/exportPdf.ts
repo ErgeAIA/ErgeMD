@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { captureExportDocument } from "./export";
 import { useFileStore } from "@/stores/fileStore";
+import { useDocumentStore } from "@/stores/documentStore";
 import { useReaderStore } from "@/stores/readerStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { detectPlatform } from "./platform";
@@ -9,8 +10,11 @@ import { detectPlatform } from "./platform";
 async function doExportPdf(grayscale: boolean): Promise<void> {
   const fileStore = useFileStore.getState();
   const content = fileStore.currentContent;
+  const session = fileStore.currentFilePath
+    ? useDocumentStore.getState().sessions[fileStore.currentFilePath]
+    : undefined;
 
-  if (!content || !content.trim()) {
+  if ((!content || !content.trim()) && !session) {
     useReaderStore.getState().addToast({ type: "error", message: "没有可导出的内容" });
     return;
   }

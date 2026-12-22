@@ -1,6 +1,8 @@
 import { useActiveConfig } from "@/hooks/useActiveConfig";
 import { useFileStore } from "@/stores/fileStore";
+import { useDocumentStore } from "@/stores/documentStore";
 import type { VirtualTocItem } from "@/types/markdownBlock";
+import { countLines } from "@/utils/autoConfig";
 import { jumpToHeadingWithRetry, scheduleScrollCorrection } from "@/utils/scrollToHeading";
 import { Component, memo, useEffect, useMemo, useRef, useState } from "react";
 import { useSettingsStore } from "../../stores/settingsStore";
@@ -36,6 +38,7 @@ const ReadingArea = memo(
   ({ filePath, content, isActive, onScrollReady }: ReadingAreaProps) => {
     const config = useActiveConfig();
     const readingSettings = useSettingsStore((s) => s.readingSettings);
+    const session = useDocumentStore((s) => s.sessions[filePath]);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const virtualMarkdownRef = useRef<VirtualMarkdownViewHandle>(null);
     const [activeBlockIndex, setActiveBlockIndex] = useState(0);
@@ -47,13 +50,12 @@ const ReadingArea = memo(
     // 文档打开时间戳，用于布局稳定窗口判断
     const docOpenTimeRef = useRef(Date.now());
 
-    // 判断是否使用虚拟列表
-    const lineCount = useMemo(() => {
-      if (!content) return 0;
-      return content.split(/\r?\n/).length;
-    }, [content]);
+    // 判断是否使用虚拟列表（Rust 文档会话模式下内容为空，行数取元数据并强制虚拟视图）
+    const contentLineCount = useMemo(() => countLines(content), [content]);
+    const lineCount = session ? session.lineCount : contentLineCount;
 
-    const useVirtual = lineCount >= config.performance.virtualThreshold;
+    const useVirtual =
+      session !== undefined || lineCount >= config.performance.virtualThreshold;
 
     // 虚拟列表模式的 TOC：由 VirtualMarkdownView 的解析器经 onTocReady 上行。
     // 单一解析源——不再为取 TOC 对全文额外调用一次 parseMarkdownBlocks（审计 M1）
@@ -92,8 +94,7 @@ const ReadingArea = memo(
           return;
         }
         const percentage = el.scrollTop / sh;
-        const totalLines = content.split(/\r?\n/).length;
-        const logicalLine = Math.round(percentage * totalLines);
+        const logicalLine = Math.round(percentage * lineCount);
         const tocItems = useFileStore.getState().tocItems;
         let idx = 0;
         for (let i = tocItems.length - 1; i >= 0; i--) {
@@ -104,7 +105,7 @@ const ReadingArea = memo(
         }
         setActiveBlockIndex(idx);
       }
-    }, [isActive, useVirtual, content]);
+    }, [isActive, useVirtual, content, lineCount]);
 
     // 小文档模式：通过 scroll 位置计算 activeBlockIndex（映射为 TOC index）
     useEffect(() => {
@@ -123,8 +124,7 @@ const ReadingArea = memo(
           const sh = el.scrollHeight - el.clientHeight;
           if (sh <= 0) return;
           const percentage = el.scrollTop / sh;
-          const totalLines = content.split(/\r?\n/).length;
-          const logicalLine = Math.round(percentage * totalLines);
+          const logicalLine = Math.round(percentage * lineCount);
           const tocItems = useFileStore.getState().tocItems;
           let idx = 0;
           for (let i = tocItems.length - 1; i >= 0; i--) {
@@ -149,7 +149,7 @@ const ReadingArea = memo(
         el.removeEventListener("scrollend", onScrollEnd);
         if (rafId !== null) cancelAnimationFrame(rafId);
       };
-    }, [useVirtual, content]);
+    }, [useVirtual, content, lineCount]);
 
     // 通知父组件 scroll 元素已就绪（仅活跃 Tab）
     useEffect(() => {
@@ -376,7 +376,11 @@ const ReadingArea = memo(
               {useVirtual ? (
                 <VirtualMarkdownView
                   ref={virtualMarkdownRef}
+                  filePath={filePath}
                   content={content}
+                  totalLines={lineCount}
+                  docId={session?.docId}
+                  docVersion={session?.version}
                   scrollContainerRef={scrollContainerRef}
                   onTocReady={setVirtualTocItems}
                   onActiveBlockChange={(index) => {

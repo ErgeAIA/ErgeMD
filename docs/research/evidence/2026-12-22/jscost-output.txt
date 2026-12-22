@@ -1,0 +1,17 @@
+JS 微基准原始输出（Node 22，large.md 约 100MB Markdown）
+
+命令：
+node --expose-gc docs/research/evidence/2026-12-22/jscost.mjs
+
+输出：
+content chars: 104857813 ≈ 200.0MB
+content.split(/\r?\n/): 172.7ms, heapAfter=183.5MB, delta=79.0MB
+lines: 2820063
+countLines (char loop): 74.3ms, heapAfter=183.5MB, delta=0.0MB
+countWords (JS regex): 1175.6ms, heapAfter=183.5MB, delta=0.0MB
+encodeURIComponent(first 100KB): 0.4ms, heapAfter=183.5MB, delta=0.0MB
+
+说明：
+- content.split 的 79.0MB 是 GC 后净驻留增量；在 React 组件中若被 useMemo/闭包持有会持续占用。
+- countWords 的净驻留增量在 GC 后归零，但执行期间会创建全文 CJK 匹配数组、全文 replace 副本与英文词匹配数组（峰值未单独统计），耗时约 1.18 秒；在 WebView 主线程上会阻塞首次渲染/编辑响应。
+- Node V8 与 WebView2 的 V8 版本/堆参数不同，数值仅作量级参考。

@@ -1,0 +1,19 @@
+{
+  "Label": "winc-idle",
+  "Exe": "C:\\Users\\GigaByte\\AppData\\Local\\Programs\\winc\\winc.exe",
+  "Args": "--new-instance",
+  "RootPid": 7904,
+  "StartupMs": 51.0,
+  "ProcessCount": 1,
+  "TotalPrivateMB": 21.3,
+  "TotalWorkingSetMB": 53.6,
+  "Processes": {
+    "Pid": 7904,
+    "Parent": 26284,
+    "Name": "winc.exe",
+    "Role": "winc.exe",
+    "PrivateMB": 21.3,
+    "WorkingSetMB": 53.6
+  },
+  "CommandLines": "7904 winc.exe: \"C:\\Users\\GigaByte\\AppData\\Local\\Programs\\winc\\winc.exe\" \"--new-instance\""
+}

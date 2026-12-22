@@ -205,6 +205,7 @@ pub fn run() {
             db_pool: Arc::new(Mutex::new(None)),
             pending_file: pending_file.clone(),
         })
+        .manage(commands::document::DocumentStore::new())
         .invoke_handler(tauri::generate_handler![
             init_database,
             get_reading_progress,
@@ -216,6 +217,11 @@ pub fn run() {
             clear_all_reading_progress,
             get_pending_file,
             commands::read_file,
+            commands::document::open_document,
+            commands::document::close_document,
+            commands::document::read_document_lines,
+            commands::document::replace_document_lines,
+            commands::document::search_document,
             commands::file_exists,
             commands::get_file_mtime,
             commands::write_file,

@@ -1,0 +1,41 @@
+{
+  "Label": "winc-mermaid2",
+  "Exe": "C:\\Users\\GigaByte\\AppData\\Local\\Programs\\winc\\winc.exe",
+  "Args": "--new-instance C:\\Users\\GigaByte\\AppData\\Local\\Temp\\ergemd-research\\mermaid.md",
+  "RootPid": 52112,
+  "StartupMs": 61.0,
+  "ProcessCount": 3,
+  "TotalPrivateMB": 23.7,
+  "TotalWorkingSetMB": 72.2,
+  "Processes": [
+    {
+      "Pid": 52112,
+      "Parent": 49204,
+      "Name": "winc.exe",
+      "Role": "winc.exe",
+      "PrivateMB": 21.3,
+      "WorkingSetMB": 57.2
+    },
+    {
+      "Pid": 30564,
+      "Parent": 52112,
+      "Name": "curl.exe",
+      "Role": "curl.exe",
+      "PrivateMB": 1.2,
+      "WorkingSetMB": 7.3
+    },
+    {
+      "Pid": 29760,
+      "Parent": 30564,
+      "Name": "conhost.exe",
+      "Role": "conhost.exe",
+      "PrivateMB": 1.2,
+      "WorkingSetMB": 7.7
+    }
+  ],
+  "CommandLines": [
+    "52112 winc.exe: \"C:\\Users\\GigaByte\\AppData\\Local\\Programs\\winc\\winc.exe\" \"--new-instance\" \"C:\\Users\\GigaByte\\AppData\\Local\\Temp\\ergemd-research\\mermaid.md\"",
+    "30564 curl.exe: \"curl\" --proxy-anyauth --globoff --ssl-revoke-best-effort --fail --silent --show-error --location --max-time 15 https://winc.si/releases/appcast-windows.xml",
+    "29760 conhost.exe: \\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+  ]
+}

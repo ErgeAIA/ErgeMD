@@ -1,9 +1,11 @@
 import { useFileStore } from "@/stores/fileStore";
 import { useReaderStore } from "@/stores/readerStore";
+import { useDocumentStore } from "@/stores/documentStore";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { decodeBlockDataRaw, replaceLinesByRange } from "@/utils/quickEditLines";
+import { replaceSessionLines } from "@/utils/documentSession";
 
 /**
  * 快速编辑 Hook。
@@ -142,6 +144,30 @@ export function useQuickEdit() {
     }
 
     try {
+      // 大文档会话模式：Rust 持有全文与行索引，直接按行范围替换并写盘，
+      // 不再构造整篇新字符串，也不走整篇 IPC。
+      const session = useDocumentStore.getState().sessions[currentFilePath];
+      if (session) {
+        if (
+          !quickEditLineRange ||
+          typeof quickEditLineRange.startLine !== "number" ||
+          typeof quickEditLineRange.endLine !== "number"
+        ) {
+          addToast({ type: "warning", message: t("quickEdit.noMatch") });
+          finish();
+          return;
+        }
+        await replaceSessionLines(
+          currentFilePath,
+          quickEditLineRange.startLine,
+          quickEditLineRange.endLine,
+          editText,
+        );
+        addToast({ type: "success", message: t("quickEdit.saveSuccess") });
+        finish();
+        return;
+      }
+
       // 优先按行号精确定位（处理 callout 等 raw 与 currentContent 存在
       // 微妙差异的场景：trailing whitespace / 行尾规范化等）
       let newContent: string;

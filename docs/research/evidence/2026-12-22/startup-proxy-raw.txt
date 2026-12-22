@@ -1,0 +1,27 @@
+测量环境（2026-12-22，本机 Windows）
+- OS: Microsoft Windows 11 专业版 10.0.26300
+- CPU: AMD Ryzen 7 9700X 8-Core Processor
+- RAM: 31.10 GB
+- ErgeMD: 已安装 0.7.3 (C:\Users\GigaByte\AppData\Local\ErgeMD\ergemd.exe)
+- Winc: 已安装 0.3.1030 (C:\Users\GigaByte\AppData\Local\Programs\winc\winc.exe; git describe: v0.2.441-2049-g63a7b59d9)
+- 测试文档（%TEMP%\ergemd-research）: small.md 0.2KB; mermaid.md 0.5KB; large.md 102400.2KB (~100MB)
+
+一、Winc 首次呈现（WINC_BENCH=startup，程序自打印时间戳，单位 ms epoch）
+small.md   main_entry_epoch_ms=1797925922943.878  first_present_epoch_ms=1797925923034.275  delta=90.397ms  (shell wall=147ms)
+mermaid.md main_entry_epoch_ms=1797925923609.285  first_present_epoch_ms=1797925923687.984  delta=78.699ms  (shell wall=121ms)
+large.md   main_entry_epoch_ms=1797925924249.894  first_present_epoch_ms=1797925924334.517  delta=84.623ms  (shell wall=121ms)
+说明：first_present 由 winc-app/src/bench.rs:226 在第二帧呈现时输出；main_entry 是程序入口时刻。
+
+二、ErgeMD 首次绘制（small.md，CDP Performance paint entries；进程启动时刻由 PowerShell 记录）
+START_EPOCH_MS = 1797925939609
+CDP 返回：
+{"timeOrigin":1797925940028,"now":356.80000001192093,"dateNow":1797925940384,"readyState":"complete","paints":[{"name":"first-paint","startTime":244},{"name":"first-contentful-paint","startTime":264}],"domNodes":125,"resources":[{"u":"/assets/index-BdZ-QNLB.js","kb":397},{"u":"/assets/react-vendor-BsCY3lbz.js","kb":188},{"u":"/assets/tauri-BBpoHJ85.js","kb":20},{"u":"/assets/katex-DVbjoPSK.js","kb":512},{"u":"/assets/mermaid-UoFJrgJl.js","kb":8996},{"u":"/assets/highlight-BK90mST4.js","kb":113},{"u":"/assets/markdown-BEYTO5ha.js","kb":575}]}
+计算：
+- first-paint 绝对时刻 = 1797925940028 + 244 = 1797925940272 -> 距进程启动 663ms
+- FCP 绝对时刻 = 1797925940028 + 264 = 1797925940292 -> 距进程启动 683ms
+- 已安装 0.7.3 仍加载 8996KB 的 mermaid-UoFJrgJl.js（旧产物；本地工作区 vite.config.ts 已在上轮任务中修复，但未发布安装）。
+
+三、进程树采样
+命令见 measure.ps1；原始输出见同目录 measure-*.json。
+- 采样点：进程启动后等待 settle 4-8 秒（large.md 为 8 秒）。
+- 内存取自 Get-Process 的 PrivateMemorySize64 与 WorkingSet64，进程树来自 Win32_Process ParentProcessId 递归。

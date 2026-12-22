@@ -1,0 +1,77 @@
+{
+  "Label": "ergemd-large",
+  "Exe": "C:\\Users\\GigaByte\\AppData\\Local\\ErgeMD\\ergemd.exe",
+  "Args": "C:\\Users\\GigaByte\\AppData\\Local\\Temp\\ergemd-research\\large.md",
+  "RootPid": 41572,
+  "StartupMs": 61.0,
+  "ProcessCount": 7,
+  "TotalPrivateMB": 1087.1,
+  "TotalWorkingSetMB": 1300.2,
+  "Processes": [
+    {
+      "Pid": 5400,
+      "Parent": 3380,
+      "Name": "msedgewebview2.exe",
+      "Role": "webview2-renderer",
+      "PrivateMB": 908.0,
+      "WorkingSetMB": 965.5
+    },
+    {
+      "Pid": 22036,
+      "Parent": 3380,
+      "Name": "msedgewebview2.exe",
+      "Role": "webview2-gpu-process",
+      "PrivateMB": 104.1,
+      "WorkingSetMB": 83.1
+    },
+    {
+      "Pid": 3380,
+      "Parent": 41572,
+      "Name": "msedgewebview2.exe",
+      "Role": "webview2-browser",
+      "PrivateMB": 43.8,
+      "WorkingSetMB": 137.0
+    },
+    {
+      "Pid": 43516,
+      "Parent": 3380,
+      "Name": "msedgewebview2.exe",
+      "Role": "webview2-utility",
+      "PrivateMB": 11.4,
+      "WorkingSetMB": 41.7
+    },
+    {
+      "Pid": 41572,
+      "Parent": 40088,
+      "Name": "ergemd.exe",
+      "Role": "ergemd.exe",
+      "PrivateMB": 9.9,
+      "WorkingSetMB": 40.0
+    },
+    {
+      "Pid": 49016,
+      "Parent": 3380,
+      "Name": "msedgewebview2.exe",
+      "Role": "webview2-utility",
+      "PrivateMB": 7.3,
+      "WorkingSetMB": 22.0
+    },
+    {
+      "Pid": 12256,
+      "Parent": 3380,
+      "Name": "msedgewebview2.exe",
+      "Role": "webview2-crashpad-handler",
+      "PrivateMB": 2.6,
+      "WorkingSetMB": 10.9
+    }
+  ],
+  "CommandLines": [
+    "5400 webview2-renderer: \"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.72\\msedgewebview2.exe\" --type=renderer --noerrdialogs --user-data-dir=\"C:\\Users\\GigaByte\\AppData\\Local\\com.erge",
+    "22036 webview2-gpu-process: \"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.72\\msedgewebview2.exe\" --type=gpu-process --gpu-recent-crash-count=0 --noerrdialogs --user-data-dir=\"C:\\Users\\G",
+    "3380 webview2-browser: \"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.72\\msedgewebview2.exe\" --embedded-browser-webview=1 --webview-exe-name=ergemd.exe --webview-exe-version=0.7.3 -",
+    "43516 webview2-utility: \"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.72\\msedgewebview2.exe\" --type=utility --utility-sub-type=network.mojom.NetworkService --lang=zh-CN --service-sa",
+    "41572 ergemd.exe: \"C:\\Users\\GigaByte\\AppData\\Local\\ErgeMD\\ergemd.exe\" \"C:\\Users\\GigaByte\\AppData\\Local\\Temp\\ergemd-research\\large.md\"",
+    "49016 webview2-utility: \"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.72\\msedgewebview2.exe\" --type=utility --utility-sub-type=storage.mojom.StorageService --lang=zh-CN --service-sa",
+    "12256 webview2-crashpad-handler: \"C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\159.0.4402.72\\msedgewebview2.exe\" --type=crashpad-handler --user-data-dir=C:\\Users\\GigaByte\\AppData\\Local\\com.erge.ergemd\\"
+  ]
+}

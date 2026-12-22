@@ -5,6 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+pub mod document;
 pub mod fonts;
 pub mod pdf;
 pub mod update;
@@ -359,14 +360,38 @@ pub async fn search_workspace_files(
     Ok(out)
 }
 
+/// 字数口径与前端历史 UI（src/utils/wordCount.ts）完全一致：
+/// - CJK 区段每个字符计 1（不含 F900-FAFF 兼容表意区，与旧 JS 一致）
+/// - 连续 ASCII 字母/数字计 1 个词，其余字符均为分隔符（`foo-bar` 计 2）
 pub fn count_words(content: &str) -> usize {
-    // Count CJK characters + English words
-    let cjk_count = content.chars().filter(|c| is_cjk(*c)).count();
-    let ascii_words = content
-        .split_whitespace()
-        .filter(|w| !w.chars().any(is_cjk))
-        .count();
-    cjk_count + ascii_words
+    let mut count = 0usize;
+    let mut in_word = false;
+    for c in content.chars() {
+        if is_display_cjk(c) {
+            count += 1;
+            in_word = false;
+            continue;
+        }
+        if c.is_ascii_alphanumeric() {
+            if !in_word {
+                count += 1;
+                in_word = true;
+            }
+        } else {
+            in_word = false;
+        }
+    }
+    count
+}
+
+fn is_display_cjk(c: char) -> bool {
+    matches!(
+        c,
+        '\u{4E00}'..='\u{9FFF}'
+            | '\u{3400}'..='\u{4DBF}'
+            | '\u{3000}'..='\u{303F}'
+            | '\u{FF00}'..='\u{FFEF}'
+    )
 }
 
 pub fn is_cjk(c: char) -> bool {

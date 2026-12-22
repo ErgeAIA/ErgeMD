@@ -1,6 +1,8 @@
 import { useIpcActions } from "@/hooks/useIpcActions";
 import { useFileStore } from "@/stores/fileStore";
 import { useReaderStore } from "@/stores/readerStore";
+import { useDocumentStore } from "@/stores/documentStore";
+import { replaceSessionLines } from "@/utils/documentSession";
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { encodeBlockDataRaw, replaceLinesByRange } from "@/utils/quickEditLines";
@@ -74,6 +76,19 @@ const LazyMermaidBlock: React.FC<LazyMermaidBlockProps> = memo(
         const firstLine = codeLines[0];
         const lastLine = codeLines[codeLines.length - 1];
         const newRaw = `${firstLine}\n${editCode}\n${lastLine}`;
+
+        // 大文档会话模式：由 Rust 按行范围替换并写盘，不构造整篇字符串
+        const session = useDocumentStore.getState().sessions[currentFilePath];
+        if (session) {
+          if (typeof startLine === "number" && typeof endLine === "number") {
+            await replaceSessionLines(currentFilePath, startLine, endLine, newRaw);
+            addToast({ type: "success", message: t("quickEdit.saveSuccess") });
+          } else {
+            addToast({ type: "error", message: t("quickEdit.saveFailed") });
+          }
+          cleanup();
+          return;
+        }
 
         // 优先按行号精确定位（处理 mermaid fence 周围可能被规范化的问题）
         let newContent: string;

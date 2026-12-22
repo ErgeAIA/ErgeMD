@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import type { ToastMessage } from "../types";
 
+export interface LineScrollTarget {
+  blockIndex: number;
+  startLine: number;
+  endLine: number;
+}
+
 // ===== readerStore 状态接口 =====
 interface ReaderState {
   // 搜索状态
@@ -8,8 +14,15 @@ interface ReaderState {
   searchResults: number[];
   currentSearchIndex: number;
   isSearchOpen: boolean;
-  /** 虚拟滚动模式下由 VirtualMarkdownView 注册，供搜索跳转到未挂载的块 */
-  scrollToBlockIndex: ((index: number) => void) | null;
+  /** 按文件路径注册：多 Tab 常驻时避免互相覆盖 */
+  scrollToBlockIndexByPath: Record<string, (index: number) => void>;
+  /** 分页文档模式：按源码行号惰性解析并滚动到对应块 */
+  scrollToLineByPath: Record<
+    string,
+    (line: number) => Promise<LineScrollTarget | null>
+  >;
+  /** 分页文档导出：全量分页解析所有 blocks 并渲染完成 */
+  pagedExportPreparers: Record<string, () => Promise<void>>;
 
   // Toast 通知
   toasts: ToastMessage[];
@@ -43,7 +56,18 @@ interface ReaderState {
   closeSearch: () => void;
   nextMatch: () => void;
   prevMatch: () => void;
-  setScrollToBlockIndex: (fn: ((index: number) => void) | null) => void;
+  setScrollToBlockIndex: (
+    filePath: string,
+    fn: ((index: number) => void) | null,
+  ) => void;
+  setScrollToLine: (
+    filePath: string,
+    fn: ((line: number) => Promise<LineScrollTarget | null>) | null,
+  ) => void;
+  setPagedExportPreparer: (
+    filePath: string,
+    fn: (() => Promise<void>) | null,
+  ) => void;
   addToast: (toast: Omit<ToastMessage, "id">) => void;
   removeToast: (id: string) => void;
   setPreviewImage: (url: string | null) => void;
@@ -70,7 +94,9 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
   searchResults: [],
   currentSearchIndex: -1,
   isSearchOpen: false,
-  scrollToBlockIndex: null,
+  scrollToBlockIndexByPath: {},
+  scrollToLineByPath: {},
+  pagedExportPreparers: {},
   toasts: [],
   previewImage: null,
   fileChanged: null,
@@ -141,8 +167,31 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
     set({ currentSearchIndex: prev });
   },
 
-  setScrollToBlockIndex: (fn) => {
-    set({ scrollToBlockIndex: fn });
+  setScrollToBlockIndex: (filePath, fn) => {
+    set((state) => {
+      const next = { ...state.scrollToBlockIndexByPath };
+      if (fn) next[filePath] = fn;
+      else delete next[filePath];
+      return { scrollToBlockIndexByPath: next };
+    });
+  },
+
+  setScrollToLine: (filePath, fn) => {
+    set((state) => {
+      const next = { ...state.scrollToLineByPath };
+      if (fn) next[filePath] = fn;
+      else delete next[filePath];
+      return { scrollToLineByPath: next };
+    });
+  },
+
+  setPagedExportPreparer: (filePath, fn) => {
+    set((state) => {
+      const next = { ...state.pagedExportPreparers };
+      if (fn) next[filePath] = fn;
+      else delete next[filePath];
+      return { pagedExportPreparers: next };
+    });
   },
 
   addToast: (toast) => {

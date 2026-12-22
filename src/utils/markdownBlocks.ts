@@ -13,6 +13,21 @@ interface ParsedBlocks {
   referenceDefinitions: string;
 }
 
+/** 分块解析的按需行来源：内存数组或 Rust 分页行窗口均可实现 */
+interface ChunkLineSource {
+  lineCount: number;
+  lineAt(index: number): string | undefined;
+  sliceLines(start: number, endExclusive: number): string[];
+}
+
+function arrayLineSource(lines: string[]): ChunkLineSource {
+  return {
+    lineCount: lines.length,
+    lineAt: (index) => lines[index],
+    sliceLines: (start, end) => lines.slice(start, end),
+  };
+}
+
 let lastInput: string | null = null;
 let lastResult: ParsedBlocks | null = null;
 
@@ -526,18 +541,18 @@ const CHUNK_CACHE_MAX_SIZE = 50;
  * 且首末行长度相同会命中同一条目，返回对方的 blocks（跨文档碰撞）。
  */
 function buildChunkCacheKey(
-  lines: string[],
+  source: ChunkLineSource,
   startLine: number,
   endLine: number,
   docFingerprint: string,
 ): string {
-  const firstLine = lines[startLine] ?? "";
-  const lastLine = lines[endLine] ?? "";
+  const firstLine = source.lineAt(startLine) ?? "";
+  const lastLine = source.lineAt(endLine) ?? "";
   return `${docFingerprint}:${startLine}-${endLine}:${firstLine.length}:${lastLine.length}`;
 }
 
 function parseChunk(
-  lines: string[],
+  source: ChunkLineSource,
   startLine: number,
   endLine: number,
   slugger: GithubSlugger,
@@ -549,7 +564,7 @@ function parseChunk(
   refDefLines: string[];
   nextLine: number;
 } {
-  const cacheKey = buildChunkCacheKey(lines, startLine, endLine, docFingerprint);
+  const cacheKey = buildChunkCacheKey(source, startLine, endLine, docFingerprint);
   const cached = CHUNK_PARSE_CACHE.get(cacheKey);
   if (cached) {
     const tocItems: VirtualTocItem[] = [];
@@ -574,16 +589,20 @@ function parseChunk(
 
   let i = startLine;
 
-  if (startLine === 0 && lines.length > 0 && lines[0].trim() === "---") {
+  if (
+    startLine === 0 &&
+    source.lineCount > 0 &&
+    (source.lineAt(0) ?? "").trim() === "---"
+  ) {
     let closeIdx = -1;
-    for (let fi = 1; fi <= endLine && fi < lines.length; fi++) {
-      if (lines[fi].trim() === "---") {
+    for (let fi = 1; fi <= endLine && fi < source.lineCount; fi++) {
+      if ((source.lineAt(fi) ?? "").trim() === "---") {
         closeIdx = fi;
         break;
       }
     }
     if (closeIdx > 0) {
-      const fmLines = lines.slice(0, closeIdx + 1);
+      const fmLines = source.sliceLines(0, closeIdx + 1);
       const fmBlock: MarkdownBlock = {
         id: `frontmatter-0`,
         type: "frontmatter",
@@ -596,8 +615,8 @@ function parseChunk(
     }
   }
 
-  while (i <= endLine && i < lines.length) {
-    const rawLine = lines[i];
+  while (i <= endLine && i < source.lineCount) {
+    const rawLine = source.lineAt(i) ?? "";
 
     if (rawLine.trim() === "") {
       blocks.push({
@@ -616,9 +635,10 @@ function parseChunk(
       const contentLines: string[] = [rawLine];
 
       i += 1;
-      while (i <= endLine && i < lines.length) {
-        contentLines.push(lines[i]);
-        if (isMathDelimiter(lines[i])) break;
+      while (i <= endLine && i < source.lineCount) {
+        const line = source.lineAt(i) ?? "";
+        contentLines.push(line);
+        if (isMathDelimiter(line)) break;
         i += 1;
       }
 
@@ -644,9 +664,10 @@ function parseChunk(
       const contentLines: string[] = [rawLine];
 
       i += 1;
-      while (i <= endLine && i < lines.length) {
-        contentLines.push(lines[i]);
-        if (isFenceCloser(lines[i], openerChar)) break;
+      while (i <= endLine && i < source.lineCount) {
+        const line = source.lineAt(i) ?? "";
+        contentLines.push(line);
+        if (isFenceCloser(line, openerChar)) break;
         i += 1;
       }
 
@@ -715,8 +736,8 @@ function parseChunk(
       continue;
     }
 
-    if (i + 1 < lines.length) {
-      const nextLine = lines[i + 1];
+    if (i + 1 < source.lineCount) {
+      const nextLine = source.lineAt(i + 1) ?? "";
       const setextLevel = isSetextUnderline(nextLine);
 
       if (setextLevel && rawLine.trim().length > 0) {
@@ -756,8 +777,8 @@ function parseChunk(
       const contentLines: string[] = [rawLine];
 
       i += 1;
-      while (i <= endLine && i < lines.length) {
-        const next = lines[i];
+      while (i <= endLine && i < source.lineCount) {
+        const next = source.lineAt(i) ?? "";
         if (next.trim() === "" || !isTableLine(next)) break;
         contentLines.push(next);
         i += 1;
@@ -778,10 +799,13 @@ function parseChunk(
       const contentLines: string[] = [rawLine];
 
       i += 1;
-      while (i <= endLine && i < lines.length) {
-        const next = lines[i];
+      while (i <= endLine && i < source.lineCount) {
+        const next = source.lineAt(i) ?? "";
         if (next.trim() === "") {
-          if (i + 1 < lines.length && isBlockquoteStart(lines[i + 1])) {
+          if (
+            i + 1 < source.lineCount &&
+            isBlockquoteStart(source.lineAt(i + 1) ?? "")
+          ) {
             contentLines.push(next);
             i += 1;
             continue;
@@ -808,11 +832,11 @@ function parseChunk(
       const contentLines: string[] = [rawLine];
 
       i += 1;
-      while (i <= endLine && i < lines.length) {
-        const next = lines[i];
+      while (i <= endLine && i < source.lineCount) {
+        const next = source.lineAt(i) ?? "";
         if (next.trim() === "") {
-          if (i + 1 < lines.length) {
-            const after = lines[i + 1];
+          if (i + 1 < source.lineCount) {
+            const after = source.lineAt(i + 1) ?? "";
             if (/^\s{2,}/.test(after) || isListStart(after)) {
               contentLines.push(next);
               i += 1;
@@ -858,8 +882,8 @@ function parseChunk(
       i += 1;
 
       if (!isSelfClosing && tagName) {
-        while (i <= endLine && i < lines.length) {
-          const next = lines[i];
+        while (i <= endLine && i < source.lineCount) {
+          const next = source.lineAt(i) ?? "";
           contentLines.push(next);
 
           if (isHtmlBlockEnd(next, tagName)) {
@@ -876,8 +900,8 @@ function parseChunk(
         i = start + 1;
         contentLines.length = 1;
 
-        while (i <= endLine && i < lines.length) {
-          const next = lines[i];
+        while (i <= endLine && i < source.lineCount) {
+          const next = source.lineAt(i) ?? "";
           if (next.trim() === "") break;
           contentLines.push(next);
           i += 1;
@@ -899,10 +923,11 @@ function parseChunk(
       i += 1;
       while (
         i <= endLine &&
-        i < lines.length &&
-        (isReferenceDefinition(lines[i]) || isAbbreviationDefinition(lines[i]))
+        i < source.lineCount &&
+        (isReferenceDefinition(source.lineAt(i) ?? "") ||
+          isAbbreviationDefinition(source.lineAt(i) ?? ""))
       ) {
-        refDefs.push(lines[i]);
+        refDefs.push(source.lineAt(i) ?? "");
         i += 1;
       }
       continue;
@@ -913,8 +938,8 @@ function parseChunk(
       const contentLines: string[] = [rawLine];
 
       i += 1;
-      while (i <= endLine && i < lines.length) {
-        const next = lines[i];
+      while (i <= endLine && i < source.lineCount) {
+        const next = source.lineAt(i) ?? "";
         if (next.trim() === "") break;
         if (
           isFenceOpener(next).opened ||
@@ -978,12 +1003,13 @@ export function parseMarkdownBlocksChunked(
 
   const slugger = new GithubSlugger();
 
+  const source = arrayLineSource(lines);
   const initialEndLine = Math.min(initialLinesCount, totalLines) - 1;
   const {
     blocks: initialBlocks,
     tocItems: initialTocItems,
     refDefLines,
-  } = parseChunk(lines, 0, initialEndLine, slugger, 0, docFingerprint);
+  } = parseChunk(source, 0, initialEndLine, slugger, 0, docFingerprint);
 
   let currentParseLine = initialEndLine + 1;
   const accumulatedSlugger = slugger;
@@ -1006,7 +1032,7 @@ export function parseMarkdownBlocksChunked(
       refDefLines: chunkRefDefs,
       nextLine,
     } = parseChunk(
-      lines,
+      source,
       currentParseLine,
       endLine,
       accumulatedSlugger,
@@ -1031,5 +1057,131 @@ export function parseMarkdownBlocksChunked(
     referenceDefinitions: refDefLines.join("\n"),
     parseNextChunk,
     totalLines,
+  };
+}
+
+export interface PagedChunkedParser {
+  initialBlocks: MarkdownBlock[];
+  initialTocItems: VirtualTocItem[];
+  referenceDefinitions: string;
+  totalLines: number;
+  parseNextChunk: (currentBlockCount: number) => Promise<{
+    blocks: MarkdownBlock[];
+    tocItems: VirtualTocItem[];
+    refDefLines: string[];
+    done: boolean;
+  }>;
+}
+
+/**
+ * 分页版分块解析器：按需从 Rust 文档会话拉取行窗口，语义复用同一个 parseChunk，
+ * 避免前端持有整篇字符串与行数组。
+ */
+export async function createPagedChunkedParser(params: {
+  totalLines: number;
+  docFingerprint: string;
+  performanceConfig?: ReaderPerformanceConfig;
+  initialLines?: number;
+  chunkSize?: number;
+  fetchLines: (startLine: number, count: number) => Promise<string[]>;
+}): Promise<PagedChunkedParser> {
+  const totalLines = Math.max(0, params.totalLines);
+  const config = params.performanceConfig ?? DefaultReaderConfig.performance;
+  const initialLinesCount = params.initialLines ?? config.initialParseLines;
+  const chunkSize = params.chunkSize ?? config.chunkSize;
+  const slugger = new GithubSlugger();
+
+  const makeSource = (
+    windowStart: number,
+    windowLines: string[],
+  ): ChunkLineSource => ({
+    lineCount: totalLines,
+    lineAt: (index) => {
+      const offset = index - windowStart;
+      return offset >= 0 && offset < windowLines.length
+        ? windowLines[offset]
+        : undefined;
+    },
+    sliceLines: (start, endExclusive) => {
+      const out: string[] = [];
+      for (let i = start; i < endExclusive && i < totalLines; i++) {
+        out.push(windowLines[i - windowStart] ?? "");
+      }
+      return out;
+    },
+  });
+
+  const loadWindow = async (startLine: number, endLineInclusive: number) => {
+    const count = endLineInclusive - startLine + 1;
+    if (count <= 0) return [];
+    return params.fetchLines(startLine, count);
+  };
+
+  const initialEndLine = Math.min(initialLinesCount, totalLines) - 1;
+  let initialBlocks: MarkdownBlock[] = [];
+  let initialTocItems: VirtualTocItem[] = [];
+  let initialRefDefs: string[] = [];
+  if (initialEndLine >= 0) {
+    const lookaheadEnd = Math.min(initialEndLine + 1, totalLines - 1);
+    const windowLines = await loadWindow(0, lookaheadEnd);
+    const source = makeSource(0, windowLines);
+    const result = parseChunk(
+      source,
+      0,
+      initialEndLine,
+      slugger,
+      0,
+      params.docFingerprint,
+    );
+    initialBlocks = result.blocks;
+    initialTocItems = result.tocItems;
+    initialRefDefs = result.refDefLines;
+  }
+
+  let currentParseLine = initialEndLine + 1;
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const doParseNext = async (currentBlockCount: number) => {
+    if (currentParseLine >= totalLines) {
+      return {
+        blocks: [] as MarkdownBlock[],
+        tocItems: [] as VirtualTocItem[],
+        refDefLines: [] as string[],
+        done: true,
+      };
+    }
+    const endLine = Math.min(currentParseLine + chunkSize - 1, totalLines - 1);
+    const lookaheadEnd = Math.min(endLine + 1, totalLines - 1);
+    const windowLines = await loadWindow(currentParseLine, lookaheadEnd);
+    const source = makeSource(currentParseLine, windowLines);
+    const result = parseChunk(
+      source,
+      currentParseLine,
+      endLine,
+      slugger,
+      currentBlockCount,
+      params.docFingerprint,
+    );
+    currentParseLine = result.nextLine;
+    return {
+      blocks: result.blocks,
+      tocItems: result.tocItems,
+      refDefLines: result.refDefLines,
+      done: currentParseLine >= totalLines,
+    };
+  };
+
+  const parseNextChunk = (currentBlockCount: number) => {
+    const run = queue.then(() => doParseNext(currentBlockCount));
+    queue = run.catch(() => {});
+    return run;
+  };
+
+  return {
+    initialBlocks,
+    initialTocItems,
+    referenceDefinitions: initialRefDefs.join("\n"),
+    totalLines,
+    parseNextChunk,
   };
 }

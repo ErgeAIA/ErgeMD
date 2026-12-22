@@ -27,6 +27,36 @@ fn whitespace_only_string_zero() {
 }
 
 #[test]
+fn parity_with_frontend_display_rules() {
+    // 与 src/utils/wordCount.test.ts 的 SAMPLES 一一对应（跨语言口径门禁）
+    let cases: [(&str, usize); 20] = [
+        ("", 0),
+        ("hello world", 2),
+        ("hello-world", 2),
+        ("foo_bar baz", 3),
+        ("123 456", 2),
+        ("a1b2c3", 1),
+        ("hello,world!", 2),
+        ("你好世界", 4),
+        ("你好 world", 3),
+        ("ＡＢＣ", 3),
+        ("café", 1),
+        ("😀 emoji", 1),
+        ("A\r\nB\nC", 3),
+        ("\u{3000}\u{3001}\u{303f}", 3),
+        ("\u{ff01}\u{ff21}", 2),
+        ("\u{f900}", 0),
+        ("node.js v2.0", 4),
+        ("中文123英文abc", 6),
+        (" \t\n ", 0),
+        ("한글 test", 1),
+    ];
+    for (sample, expected) in cases {
+        assert_eq!(count_words(sample), expected, "sample={sample:?}");
+    }
+}
+
+#[test]
 fn is_cjk_recognizes_main_ranges() {
     // CJK Unified Ideographs
     assert!(is_cjk('中'));

@@ -60,6 +60,7 @@ hljs.registerLanguage("scala", scala);
 hljs.registerLanguage("dockerfile", dockerfile);
 hljs.registerLanguage("powershell", powershell);
 
+const HIGHLIGHT_CACHE_MAX = 200;
 const highlightCache = new Map<string, string>();
 
 function highlightCode(code: string, language: string): string {
@@ -75,6 +76,10 @@ function highlightCode(code: string, language: string): string {
       result = hljs.highlightAuto(code).value;
     }
     highlightCache.set(cacheKey, result);
+    if (highlightCache.size > HIGHLIGHT_CACHE_MAX) {
+      const oldestKey = highlightCache.keys().next().value;
+      if (oldestKey !== undefined) highlightCache.delete(oldestKey);
+    }
     return result;
   } catch {
     return code;

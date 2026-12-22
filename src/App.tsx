@@ -33,6 +33,7 @@ import { useAutoConfig } from "./hooks/useAutoConfig";
 import { useTheme } from "./hooks/useTheme";
 import { useFileStore } from "./stores/fileStore";
 import { useReaderStore } from "./stores/readerStore";
+import { useDocumentStore } from "./stores/documentStore";
 import i18n from "./i18n";
 import type { DirListing, FileNode, TabInfo } from "./types";
 import { exportHtml } from "./utils/export";
@@ -41,7 +42,15 @@ import { exportPdf, exportPdfGrayscale } from "./utils/exportPdf";
 import { queryActiveMarkdownBody } from "./utils/domUtils";
 import { cacheWordCount, flushAllReadingProgress } from "./utils/readingProgress";
 import { extractTOC } from "./utils/toc";
+import { countLines } from "./utils/autoConfig";
 import { countWords } from "./utils/wordCount";
+import {
+  shouldUseDocumentSession,
+  openDocumentSession,
+  registerDocumentSession,
+  closeDocumentSession,
+} from "./utils/documentSession";
+import { closeDocument, fetchAllDocumentText } from "./utils/documentClient";
 
 /** 常驻 Tab 上限（审计 M3）：活动 + 固定 + 最近活动的 N 个常驻，超出者卸载阅读区 */
 const MAX_RESIDENT_TABS = 3;
@@ -93,6 +102,9 @@ function App() {
   const setTOCItems = useFileStore((s) => s.setTOCItems);
   const setTOCMeta = useFileStore((s) => s.setTOCMeta);
   const currentFilePath = useFileStore((s) => s.currentFilePath);
+  const activeSession = useDocumentStore((s) =>
+    currentFilePath ? s.sessions[currentFilePath] : undefined,
+  );
   const externalFileChanged = useReaderStore((s) => s.fileChanged);
   const currentContent = useFileStore((s) => s.currentContent);
   const tabs = useFileStore((s) => s.tabs);
@@ -136,6 +148,63 @@ function App() {
    * Rust 侧按 BOM → UTF-8 → GB18030 → UTF-8 lossy 顺序解码，避免 GBK 文档整页乱码。
    */
   const readMarkdown = useCallback(async (path: string) => {
+    const notifyEncoding = (
+      encoding: string,
+      hadErrors: boolean,
+    ) => {
+      const key = hadErrors
+        ? "lossy"
+        : encoding !== "utf-8"
+          ? encoding
+          : null;
+      if (key && !notifiedEncodingRef.current.has(key)) {
+        notifiedEncodingRef.current.add(key);
+        useReaderStore.getState().addToast({
+          type: hadErrors ? "warning" : "info",
+          message: hadErrors
+            ? i18n.t("reader.encodingLossy")
+            : i18n.t("reader.encodingFallback", {
+                encoding: encoding.toUpperCase(),
+              }),
+        });
+      }
+      useReaderStore.getState().setFileChanged(null);
+    };
+
+    const setMtime = async (pathToStat: string, known?: number) => {
+      if (typeof known === "number" && known > 0) {
+        fileMtimeRef.current.set(pathToStat, known);
+        return;
+      }
+      try {
+        const mtime = await invoke<number>("get_file_mtime", { path: pathToStat });
+        fileMtimeRef.current.set(pathToStat, mtime);
+      } catch {
+        // 取不到 mtime 只是失去改动感知，不影响阅读
+      }
+    };
+
+    // 大文档：Rust 文档会话持有全文，前端只拿元数据与分页行
+    const meta = await openDocumentSession(path);
+    if (meta && shouldUseDocumentSession(meta.line_count)) {
+      registerDocumentSession(meta);
+      await setMtime(path, meta.mtime);
+      notifyEncoding(meta.encoding, meta.had_errors);
+      return {
+        content: "",
+        word_count: meta.word_count,
+        encoding: meta.encoding,
+        had_errors: meta.had_errors,
+      };
+    }
+    if (meta) {
+      // 小文档保留旧快路径：释放刚建立的 Rust 会话，继续用 read_file 整串读取
+      void closeDocument(meta.doc_id).catch(() => {});
+      await setMtime(path, meta.mtime);
+    }
+    // 清掉同路径可能残留的旧文档会话（例如文件缩小回阈值以下或功能开关被关闭）
+    closeDocumentSession(path);
+
     const result = await invoke<{
       content: string;
       word_count: number;
@@ -143,31 +212,10 @@ function App() {
       had_errors: boolean;
     }>("read_file", { path });
 
-    // 记录读取时刻的 mtime，作为外部改动的比较基线
-    try {
-      const mtime = await invoke<number>("get_file_mtime", { path });
-      fileMtimeRef.current.set(path, mtime);
-    } catch {
-      // 取不到 mtime 只是失去改动感知，不影响阅读
+    if (!meta) {
+      await setMtime(path);
     }
-
-    const key = result.had_errors
-      ? "lossy"
-      : result.encoding !== "utf-8"
-        ? result.encoding
-        : null;
-    if (key && !notifiedEncodingRef.current.has(key)) {
-      notifiedEncodingRef.current.add(key);
-      useReaderStore.getState().addToast({
-        type: result.had_errors ? "warning" : "info",
-        message: result.had_errors
-          ? i18n.t("reader.encodingLossy")
-          : i18n.t("reader.encodingFallback", {
-              encoding: result.encoding.toUpperCase(),
-            }),
-      });
-    }
-    useReaderStore.getState().setFileChanged(null);
+    notifyEncoding(result.encoding, result.had_errors);
     return result;
   }, []);
 
@@ -363,14 +411,30 @@ function App() {
 
   // TOC：小文档用 extractTOC 生成；
   // 大文档（虚拟模式）跳过全文扫描——TOC 由 VirtualMarkdownView 的解析器单源产出（审计 M1/M2）
+  const activeSessionId = activeSession?.docId;
+  const activeSessionLineCount = activeSession?.lineCount;
+  const activeSessionVersion = activeSession?.version;
+  const activeSessionMtime = activeSession?.mtime;
+  // 会话内编辑（Rust 写盘后 meta.mtime 更新）同步外部改动基线，避免误报“文件被外部修改”
   useEffect(() => {
+    if (currentFilePath && activeSessionMtime !== undefined) {
+      fileMtimeRef.current.set(currentFilePath, activeSessionMtime);
+    }
+  }, [currentFilePath, activeSessionMtime]);
+  useEffect(() => {
+    if (activeSessionId !== undefined && activeSessionLineCount !== undefined) {
+      setTOCItems([]);
+      setTOCMeta({ totalLogicalLength: Math.max(activeSessionLineCount, 1) });
+      return;
+    }
+
     if (!currentContent) {
       setTOCItems([]);
       setTOCMeta({ totalLogicalLength: 1 });
       return;
     }
 
-    const lineCount = currentContent.split(/\r?\n/).length;
+    const lineCount = countLines(currentContent);
     if (lineCount >= readerConfig.performance.virtualThreshold) {
       setTOCItems([]);
       setTOCMeta({ totalLogicalLength: Math.max(lineCount, 1) });
@@ -380,7 +444,15 @@ function App() {
     const { items, meta } = extractTOC(currentContent);
     setTOCItems(items);
     setTOCMeta(meta);
-  }, [currentContent, setTOCItems, setTOCMeta, readerConfig.performance.virtualThreshold]);
+  }, [
+    currentContent,
+    activeSessionId,
+    activeSessionLineCount,
+    activeSessionVersion,
+    setTOCItems,
+    setTOCMeta,
+    readerConfig.performance.virtualThreshold,
+  ]);
 
   // 阅读进度
   const { percentage, isScrolling } = useReadingProgress(
@@ -388,10 +460,11 @@ function App() {
     currentFilePath,
   );
 
-  // 字数统计
+  // 字数统计：文档会话模式直接用 Rust meta（与旧 UI 口径一致）
+  const sessionWordCount = activeSession?.wordCount;
   const wordCount = React.useMemo(
-    () => countWords(currentContent),
-    [currentContent],
+    () => (sessionWordCount !== undefined ? sessionWordCount : countWords(currentContent)),
+    [sessionWordCount, currentContent],
   );
 
   // 字数写入进度缓存，供 flush 时持久化真实 wordCount（审计 L4）
@@ -498,6 +571,22 @@ function App() {
     };
   }, []);
 
+  /** 导出 DOCX 需要全文：小文档用内存 content，大文档会话按页取回（导出仍走既有能力） */
+  const getExportableMarkdown = useCallback(async () => {
+    const { currentFilePath: filePath, currentContent: content } =
+      useFileStore.getState();
+    if (content) return content;
+    const session = filePath
+      ? useDocumentStore.getState().sessions[filePath]
+      : undefined;
+    if (!session) return "";
+    try {
+      return await fetchAllDocumentText(session.docId, session.version);
+    } catch {
+      return "";
+    }
+  }, []);
+
   // 阅读区右键菜单处理
   const handleReaderContextMenu = useCallback(
     (e: React.MouseEvent) => {
@@ -593,12 +682,13 @@ function App() {
           });
         },
         onExportDocx: () => {
-          const content = useFileStore.getState().currentContent;
-          exportDocx(content || "", currentDocxDefaultPath()).catch(() => {
-            useReaderStore
-              .getState()
-              .addToast({ type: "error", message: i18n.t("reader.exportFailed") });
-          });
+          getExportableMarkdown()
+            .then((content) => exportDocx(content || "", currentDocxDefaultPath()))
+            .catch(() => {
+              useReaderStore
+                .getState()
+                .addToast({ type: "error", message: i18n.t("reader.exportFailed") });
+            });
         },
         onOpenInNewWindow: () => {
           const fp = useFileStore.getState().currentFilePath;
@@ -613,7 +703,7 @@ function App() {
 
       showContextMenu(e, items);
     },
-    [showContextMenu],
+    [showContextMenu, getExportableMarkdown],
   );
 
   const handleOpenFile = useCallback(
@@ -832,8 +922,9 @@ function App() {
     onToggleFullscreen: toggleFullscreen,
     onExportHtml: () => exportHtml().catch(() => {}),
     onExportDocx: () => {
-      const currentContent = useFileStore.getState().currentContent;
-      exportDocx(currentContent || "", currentDocxDefaultPath()).catch(() => {});
+      getExportableMarkdown()
+        .then((content) => exportDocx(content || "", currentDocxDefaultPath()))
+        .catch(() => {});
     },
     onExportPdf: () => {
       exportPdf().catch(() => {});

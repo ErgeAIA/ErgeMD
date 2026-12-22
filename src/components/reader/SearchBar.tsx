@@ -1,8 +1,14 @@
 import { useInteractionConfig } from "@/hooks/useActiveConfig";
 import { useFileStore } from "@/stores/fileStore";
 import { useReaderStore } from "@/stores/readerStore";
+import { useDocumentStore } from "@/stores/documentStore";
 import { queryActiveMarkdownBody } from "@/utils/domUtils";
 import { parseMarkdownBlocks } from "@/utils/markdownBlocks";
+import {
+  isStaleDocumentError,
+  searchAllDocument,
+  type DocumentSearchHit,
+} from "@/utils/documentClient";
 import React, { memo, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -29,8 +35,17 @@ const SearchBar: React.FC = memo(() => {
   const closeSearch = useReaderStore((s) => s.closeSearch);
   const nextMatch = useReaderStore((s) => s.nextMatch);
   const prevMatch = useReaderStore((s) => s.prevMatch);
-  const scrollToBlockIndex = useReaderStore((s) => s.scrollToBlockIndex);
   const currentContent = useFileStore((s) => s.currentContent);
+  const currentFilePath = useFileStore((s) => s.currentFilePath);
+  const scrollToBlockIndex = useReaderStore((s) =>
+    currentFilePath ? s.scrollToBlockIndexByPath[currentFilePath] : undefined,
+  );
+  const scrollToLine = useReaderStore((s) =>
+    currentFilePath ? s.scrollToLineByPath[currentFilePath] : undefined,
+  );
+  const pagedVersion = useDocumentStore((s) =>
+    currentFilePath ? s.sessions[currentFilePath]?.version : undefined,
+  );
 
   const inputRef = useRef<HTMLInputElement>(null);
   const highlightSpansRef = useRef<HTMLSpanElement[]>([]);
@@ -38,6 +53,9 @@ const SearchBar: React.FC = memo(() => {
   const blockMatchesRef = useRef<{ blockIndex: number; occurrence: number }[]>(
     [],
   );
+  /** 文档会话（分页）模式：Rust 搜索返回的命中行列表 */
+  const pagedMatchesRef = useRef<DocumentSearchHit[]>([]);
+  const searchRequestRef = useRef(0);
   const activeQueryRef = useRef("");
 
   // 打开时自动聚焦
@@ -214,15 +232,108 @@ const SearchBar: React.FC = memo(() => {
     [clearHighlights, getScrollContainer, highlightWithin, scrollToBlockIndex],
   );
 
+  /** 文档会话（分页）模式跳转：按行号惰性解析到目标块，再就地高亮 */
+  const gotoPagedMatch = useCallback(
+    (index: number) => {
+      const hit = pagedMatchesRef.current[index];
+      const query = activeQueryRef.current;
+      if (!hit || !query || !scrollToLine) return;
+      clearHighlights();
+      const requestId = searchRequestRef.current;
+      void (async () => {
+        const target = await scrollToLine(hit.line);
+        if (!target || requestId !== searchRequestRef.current) return;
+        const hits = pagedMatchesRef.current;
+        let occurrence = 0;
+        for (let i = 0; i < index; i++) {
+          const h = hits[i];
+          if (h.line >= target.startLine && h.line <= target.endLine) {
+            occurrence += 1;
+          }
+        }
+        const attempt = (retries: number) => {
+          if (requestId !== searchRequestRef.current) return;
+          const blockEl = document.querySelector<HTMLElement>(
+            `[data-index="${target.blockIndex}"]`,
+          );
+          if (!blockEl) {
+            if (retries > 0) setTimeout(() => attempt(retries - 1), 120);
+            return;
+          }
+          const spans = highlightWithin(blockEl, query);
+          highlightSpansRef.current = spans;
+          const focused = spans[occurrence] ?? spans[0];
+          spans.forEach((span) => {
+            span.style.background =
+              span === focused
+                ? "var(--search-highlight-active, rgba(255,255,0,0.5))"
+                : "var(--search-highlight, rgba(255,255,0,0.25))";
+          });
+          const scrollContainer = getScrollContainer();
+          if (!focused || !scrollContainer) return;
+          const containerRect = scrollContainer.getBoundingClientRect();
+          const targetRect = focused.getBoundingClientRect();
+          const offset =
+            targetRect.top - containerRect.top + scrollContainer.scrollTop;
+          scrollContainer.scrollTo({
+            top:
+              offset - scrollContainer.clientHeight / 2 + targetRect.height / 2,
+            behavior: "smooth",
+          });
+        };
+        setTimeout(() => attempt(3), 150);
+      })();
+    },
+    [clearHighlights, getScrollContainer, highlightWithin, scrollToLine],
+  );
+
   // 搜索高亮
   const performSearch = useCallback(
     (query: string) => {
       // 清除之前的高亮
       clearHighlights();
+      const requestId = ++searchRequestRef.current;
+      pagedMatchesRef.current = [];
 
       if (!query.trim()) {
         blockMatchesRef.current = [];
         setSearchResults([]);
+        return;
+      }
+
+      // ── 文档会话（分页）模式：Rust 内搜索全文，按行号跳转 ──
+      const session = currentFilePath
+        ? useDocumentStore.getState().sessions[currentFilePath]
+        : undefined;
+      if (scrollToLine && session && pagedVersion !== undefined) {
+        activeQueryRef.current = query;
+        void (async () => {
+          try {
+            const hits = await searchAllDocument(
+              session.docId,
+              query,
+              session.version,
+            );
+            if (requestId !== searchRequestRef.current) return;
+            pagedMatchesRef.current = hits;
+            setSearchResults(hits.map((_, i) => i));
+            if (hits.length > 0) {
+              // 先归位再置 0，确保命中下标未变化时 effect 仍会触发跳转
+              setCurrentSearchIndex(-1);
+              setTimeout(() => {
+                if (requestId === searchRequestRef.current) {
+                  setCurrentSearchIndex(0);
+                }
+              }, 0);
+            }
+          } catch (err) {
+            if (requestId !== searchRequestRef.current) return;
+            if (!isStaleDocumentError(err)) {
+              console.error("Document search failed:", err);
+            }
+            setSearchResults([]);
+          }
+        })();
         return;
       }
 
@@ -342,7 +453,10 @@ const SearchBar: React.FC = memo(() => {
       getScrollContainer,
       scrollToMatch,
       scrollToBlockIndex,
+      scrollToLine,
       currentContent,
+      currentFilePath,
+      pagedVersion,
     ],
   );
 
@@ -371,14 +485,18 @@ const SearchBar: React.FC = memo(() => {
   // 监听 currentSearchIndex 变化，跳转到对应匹配
   useEffect(() => {
     if (currentSearchIndex < 0) return;
-    if (scrollToBlockIndex) {
+    if (scrollToLine && pagedMatchesRef.current.length > 0) {
+      gotoPagedMatch(currentSearchIndex);
+    } else if (scrollToBlockIndex) {
       gotoBlockMatch(currentSearchIndex);
     } else {
       scrollToMatch(currentSearchIndex);
     }
   }, [
     currentSearchIndex,
+    scrollToLine,
     scrollToBlockIndex,
+    gotoPagedMatch,
     gotoBlockMatch,
     scrollToMatch,
   ]);

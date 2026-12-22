@@ -1,0 +1,41 @@
+{
+  "Label": "winc-small",
+  "Exe": "C:\\Users\\GigaByte\\AppData\\Local\\Programs\\winc\\winc.exe",
+  "Args": "--new-instance C:\\Users\\GigaByte\\AppData\\Local\\Temp\\ergemd-research\\small.md",
+  "RootPid": 39348,
+  "StartupMs": 58.0,
+  "ProcessCount": 3,
+  "TotalPrivateMB": 23.2,
+  "TotalWorkingSetMB": 71.7,
+  "Processes": [
+    {
+      "Pid": 39348,
+      "Parent": 32276,
+      "Name": "winc.exe",
+      "Role": "winc.exe",
+      "PrivateMB": 20.8,
+      "WorkingSetMB": 56.7
+    },
+    {
+      "Pid": 5288,
+      "Parent": 39348,
+      "Name": "curl.exe",
+      "Role": "curl.exe",
+      "PrivateMB": 1.2,
+      "WorkingSetMB": 7.3
+    },
+    {
+      "Pid": 36376,
+      "Parent": 5288,
+      "Name": "conhost.exe",
+      "Role": "conhost.exe",
+      "PrivateMB": 1.2,
+      "WorkingSetMB": 7.7
+    }
+  ],
+  "CommandLines": [
+    "39348 winc.exe: \"C:\\Users\\GigaByte\\AppData\\Local\\Programs\\winc\\winc.exe\" \"--new-instance\" \"C:\\Users\\GigaByte\\AppData\\Local\\Temp\\ergemd-research\\small.md\"",
+    "5288 curl.exe: \"curl\" --proxy-anyauth --globoff --ssl-revoke-best-effort --fail --silent --show-error --location --max-time 15 https://winc.si/releases/appcast-windows.xml",
+    "36376 conhost.exe: \\??\\C:\\WINDOWS\\system32\\conhost.exe 0x4"
+  ]
+}

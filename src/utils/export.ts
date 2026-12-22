@@ -345,6 +345,14 @@ export async function captureExportDocument(
     await new Promise<void>((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
     );
+    // 分页文档会话：等待当前活动文件按页解析完全部 blocks 并渲染进 DOM
+    const filePath = useFileStore.getState().currentFilePath;
+    const preparePagedExport = filePath
+      ? useReaderStore.getState().pagedExportPreparers[filePath]
+      : undefined;
+    if (preparePagedExport) {
+      await preparePagedExport();
+    }
     // 等待异步图表（mermaid / plantuml）渲染完成
     await waitForExportRender();
     // 安全网：补救任何仍未渲染的 mermaid block（含错误炸弹图）
