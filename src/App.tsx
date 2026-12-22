@@ -2,7 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import ToastContainer from "./components/common/Toast";
 import HoverHint from "./components/common/HoverHint";
@@ -18,8 +25,9 @@ import LeftPanel from "./components/panels/LeftPanel";
 import RightPanel from "./components/panels/RightPanel";
 import ImagePreview from "./components/reader/ImagePreview";
 import QuickEdit from "./components/reader/QuickEdit";
-import ReadingArea from "./components/reader/ReadingArea";
 import SearchBar from "./components/reader/SearchBar";
+// 阅读区及其 Markdown 渲染栈按需加载：欢迎页/未打开文件时不下载 react-markdown 分块
+const ReadingArea = lazy(() => import("./components/reader/ReadingArea"));
 import AboutPage from "./components/welcome/AboutPage";
 import EasterEgg from "./components/welcome/EasterEgg";
 import WelcomePage from "./components/welcome/WelcomePage";
@@ -1118,20 +1126,23 @@ function App() {
         onContextMenu={handleReaderContextMenu}
         style={{ display: hasOpenFile && !isRestoring ? "block" : "none" }}
       >
-        {!isRestoring &&
-          residentTabs.map((tab) => (
-            <ReadingArea
-              key={tab.id}
-              filePath={tab.file_path}
-              content={tab.content}
-              isActive={hasOpenFile && tab.id === activeTabId}
-              onScrollReady={
-                hasOpenFile && tab.id === activeTabId
-                  ? handleScrollReady
-                  : undefined
-              }
-            />
-          ))}
+        {!isRestoring && (
+          <Suspense fallback={<div style={{ height: "100%" }} />}>
+            {residentTabs.map((tab) => (
+              <ReadingArea
+                key={tab.id}
+                filePath={tab.file_path}
+                content={tab.content}
+                isActive={hasOpenFile && tab.id === activeTabId}
+                onScrollReady={
+                  hasOpenFile && tab.id === activeTabId
+                    ? handleScrollReady
+                    : undefined
+                }
+              />
+            ))}
+          </Suspense>
+        )}
         {hasOpenFile && (
           <RightPanel
             isOpen={rightPanelOpen}

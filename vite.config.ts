@@ -130,6 +130,11 @@ function assertStartupAssetsStayLazy(): Plugin {
       label: "highlight.js",
       modulePattern: /node_modules[\\/]highlight\.js[\\/]/i,
     },
+    {
+      label: "markdown-renderer",
+      modulePattern:
+        /node_modules[\\/](?:react-markdown|remark-|rehype-|unified|micromark|mdast-|hast-)/i,
+    },
   ]);
 }
 
@@ -174,38 +179,11 @@ export default defineConfig(async () => ({
             return "react-vendor";
           }
 
-          // mermaid / @mermaid-js / cytoscape / dagre-d3-es / d3 不在此归组：
-          // 它们只经动态 import 进入入口，手动归组会让 Rollup 把入口共享的
-          // lodash-es 与 preload helper 并进该分块，反而变成启动即加载。
-          // 交给 Rollup 按动态导入自动拆成异步分块，由 assertMermaidStaysLazy 兜底。
-
-          // 数学运行时整体归入 katex 异步分块：若把 rehype-katex / remark-math
-          // 留在 markdown 静态分块，它们对 katex 的静态 import 会把入口也静态拉向 katex。
-          if (
-            id.includes("/node_modules/katex/") ||
-            id.includes("/node_modules/rehype-katex/") ||
-            id.includes("/node_modules/remark-math/") ||
-            id.includes("/node_modules/mdast-util-math/") ||
-            id.includes("/node_modules/micromark-extension-math/")
-          ) {
-            return "katex";
-          }
-
-          if (
-            id.includes("/node_modules/react-markdown/") ||
-            id.includes("/node_modules/remark-") ||
-            id.includes("/node_modules/rehype-") ||
-            id.includes("/node_modules/unified/") ||
-            id.includes("/node_modules/micromark") ||
-            id.includes("/node_modules/mdast-") ||
-            id.includes("/node_modules/hast-")
-          ) {
-            return "markdown";
-          }
-
-          if (id.includes("/node_modules/highlight.js/")) {
-            return "highlight";
-          }
+          // mermaid / katex / highlight.js / markdown 渲染栈均不在此手动归组：
+          // 它们只经动态 import 按需加载，手动归组会把跨分块共享的依赖
+          // （lodash-es、github-slugger、unified 辅助函数等）卷进重型分块，
+          // 形成入口静态可达或分块循环依赖，反而变成启动即加载。
+          // 交给 Rollup 按动态导入自动拆分，由下方懒加载断言兜底。
 
           if (id.includes("/node_modules/@tauri-apps/")) {
             return "tauri";
