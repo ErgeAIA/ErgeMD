@@ -7,6 +7,11 @@ export interface LineScrollTarget {
   endLine: number;
 }
 
+export type ScrollToLineFn = (
+  line: number,
+  signal?: AbortSignal,
+) => Promise<LineScrollTarget | null>;
+
 // ===== readerStore 状态接口 =====
 interface ReaderState {
   // 搜索状态
@@ -17,10 +22,7 @@ interface ReaderState {
   /** 按文件路径注册：多 Tab 常驻时避免互相覆盖 */
   scrollToBlockIndexByPath: Record<string, (index: number) => void>;
   /** 分页文档模式：按源码行号惰性解析并滚动到对应块 */
-  scrollToLineByPath: Record<
-    string,
-    (line: number) => Promise<LineScrollTarget | null>
-  >;
+  scrollToLineByPath: Record<string, ScrollToLineFn>;
   /** 分页文档导出：全量分页解析所有 blocks 并渲染完成 */
   pagedExportPreparers: Record<string, () => Promise<void>>;
 
@@ -60,10 +62,7 @@ interface ReaderState {
     filePath: string,
     fn: ((index: number) => void) | null,
   ) => void;
-  setScrollToLine: (
-    filePath: string,
-    fn: ((line: number) => Promise<LineScrollTarget | null>) | null,
-  ) => void;
+  setScrollToLine: (filePath: string, fn: ScrollToLineFn | null) => void;
   setPagedExportPreparer: (
     filePath: string,
     fn: (() => Promise<void>) | null,

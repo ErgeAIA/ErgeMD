@@ -86,6 +86,8 @@ const VirtualMarkdownView = React.forwardRef<
     const parseQueueRef = useRef<Promise<unknown>>(Promise.resolve());
     const generationRef = useRef(0);
     const isParsingRef = useRef(false);
+    /** 合并并发深行跳转：只让最新一次继续向目标行解析 */
+    const scrollToLineSeqRef = useRef(0);
 
     const replaceBlocks = useCallback((next: MarkdownBlock[]) => {
       blocksRef.current = next;
@@ -384,9 +386,17 @@ const VirtualMarkdownView = React.forwardRef<
 
     // ── 分页模式：按行号惰性解析并滚动（Rust 搜索跳转使用） ──
     const scrollToLine = useCallback(
-      async (line: number): Promise<LineScrollTarget | null> => {
-        if (!paged) return null;
+      async (
+        line: number,
+        signal?: AbortSignal,
+      ): Promise<LineScrollTarget | null> => {
+        if (!paged || signal?.aborted) return null;
         const gen = generationRef.current;
+        const seq = ++scrollToLineSeqRef.current;
+        const isCancelled = () =>
+          signal?.aborted === true ||
+          gen !== generationRef.current ||
+          seq !== scrollToLineSeqRef.current;
         const findIndex = () =>
           blocksRef.current.findIndex(
             (b) => line >= b.startLine && line <= b.endLine,
@@ -395,6 +405,7 @@ const VirtualMarkdownView = React.forwardRef<
         let index = findIndex();
         let appended = false;
         while (index === -1) {
+          if (isCancelled()) return null;
           const parser = pagedStateRef.current;
           if (!parser) return null;
           const run = parseQueueRef.current.then(() =>
@@ -412,11 +423,13 @@ const VirtualMarkdownView = React.forwardRef<
           }
           if (gen !== generationRef.current) return null;
           if (result.blocks.length > 0) appended = true;
+          // 已解析出的块必须提交，保持 parser 游标与 blocksRef 一致；
+          // 取消只阻止继续解析下一块，不丢弃已产生的有效块。
           appendChunk(result.blocks, result.tocItems, result.refDefLines);
           index = findIndex();
           if (result.done) break;
         }
-        if (gen !== generationRef.current) return null;
+        if (isCancelled()) return null;
         let blockIndex = findIndex();
         if (blockIndex === -1) {
           // 命中的行可能落在无 block 的引用定义等区域：退化到最近的后继块
@@ -429,12 +442,15 @@ const VirtualMarkdownView = React.forwardRef<
           await new Promise<void>((resolve) =>
             requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
           );
-          if (gen !== generationRef.current) return null;
+          if (isCancelled()) return null;
         }
         const block = blocksRef.current[blockIndex];
+        const firstVisibleIndex = virtualizer.getVirtualItems()[0]?.index ?? 0;
+        const isFarJump = Math.abs(blockIndex - firstVisibleIndex) > 50;
         virtualizer.scrollToIndex(blockIndex, {
           align: "center",
-          behavior: "smooth",
+          // 深行跳转距离极大时避免长时间平滑滚动动画，直接定位到目标行
+          behavior: isFarJump ? "auto" : "smooth",
         });
         return {
           blockIndex,

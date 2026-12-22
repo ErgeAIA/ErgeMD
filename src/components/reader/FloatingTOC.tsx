@@ -5,6 +5,7 @@ import { useContextMenu } from "@/hooks/useContextMenu";
 import { useFileStore } from "@/stores/fileStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { exportHtml } from "@/utils/export";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -89,21 +90,19 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
     // 用 DOM 标题元素的实际 offsetTop 位置做精确匹配（替代不可靠的百分比映射）
     const headingPositionsRef = useRef<Map<string, number>>(new Map());
 
-    // 缓存所有标题的 DOM 位置
+    // 缓存当前 DOM 中可见标题的位置；避免逐个 tocItems 做 querySelector
+    // 在数万标题的大文档里产生 O(N) 次 DOM 查询。
     const cacheHeadingPositions = useCallback(() => {
       const scrollEl = scrollContainerRef.current;
       if (!scrollEl) return;
 
       const map = new Map<string, number>();
-      for (const item of tocItems) {
-        if (!item.id) continue;
-        const el = scrollEl.querySelector(`#${CSS.escape(item.id)}`);
-        if (el) {
-          map.set(item.id, (el as HTMLElement).offsetTop);
-        }
-      }
+      const elements = scrollEl.querySelectorAll<HTMLElement>("[id]");
+      elements.forEach((el) => {
+        if (el.id) map.set(el.id, el.offsetTop);
+      });
       headingPositionsRef.current = map;
-    }, [tocItems]);
+    }, [scrollContainerRef]);
 
     // 基于实际 DOM 位置计算当前活跃的 TOC 索引
     const computeActiveIndex = useCallback(
@@ -142,6 +141,12 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
 
     // TOC 列表滚动容器 ref
     const tocListRef = useRef<HTMLDivElement>(null);
+    const tocVirtualizer = useVirtualizer({
+      count: tocItems.length,
+      getScrollElement: () => tocListRef.current,
+      estimateSize: () => itemHeight,
+      overscan: 8,
+    });
 
     // 统一滚动监听：同时更新高亮索引 + 同步 TOC 列表位置
     useEffect(() => {
@@ -302,87 +307,108 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
                 transition: `padding-top ${motionMs}ms ease-out`,
               }}
             >
-              {tocItems.map((item, index) => {
-                const lineWidth = getLineWidth(item.level);
-                const indent = getIndent(item.level);
-                const isActive = index === highlightIndex;
-                const distance = Math.abs(index - highlightIndex);
+              <div
+                style={{
+                  height: `${tocVirtualizer.getTotalSize()}px`,
+                  width: "100%",
+                  position: "relative",
+                }}
+              >
+                {tocVirtualizer.getVirtualItems().map((virtualItem) => {
+                  const index = virtualItem.index;
+                  const item = tocItems[index];
+                  if (!item) return null;
+                  const lineWidth = getLineWidth(item.level);
+                  const indent = getIndent(item.level);
+                  const isActive = index === highlightIndex;
+                  const distance = Math.abs(index - highlightIndex);
 
-                const lineOpacity = isActive
-                  ? 1
-                  : expanded
-                    ? 0.7
-                    : Math.max(minLineOpacity, 0.5 - distance * lineFadeRate);
-
-                // BUG-075：指示线随主题品牌色（原 accent-cyan 只在部分主题与品牌色一致）
-                const lineColor = isActive
-                  ? "var(--brand-primary)"
-                  : "var(--toc-line-dim)";
-
-                const textOpacity = expanded
-                  ? isActive
+                  const lineOpacity = isActive
                     ? 1
-                    : inactiveOpacity
-                  : 0;
+                    : expanded
+                      ? 0.7
+                      : Math.max(minLineOpacity, 0.5 - distance * lineFadeRate);
 
-                return (
-                  <div
-                    key={item.id || String(index)}
-                    tabIndex={
-                      index === (highlightIndex >= 0 ? highlightIndex : 0)
-                        ? 0
-                        : -1
-                    }
-                    role="link"
-                    aria-label={item.text}
-                    aria-current={isActive ? "true" : undefined}
-                    onClick={(e) => handleClick(e, item)}
-                    onKeyDown={(e) => handleItemKeyDown(e, item)}
-                    onContextMenu={(e) => handleContextMenu(e, item)}
-                    className="relative flex cursor-pointer items-center overflow-hidden outline-none"
-                    style={{
-                      height: itemHeight,
-                      paddingLeft: indent,
-                      paddingRight: 8,
-                      opacity: expanded
-                        ? 1
-                        : Math.max(0.18, 1 - distance * 0.12),
-                    }}
-                  >
+                  // BUG-075：指示线随主题品牌色（原 accent-cyan 只在部分主题与品牌色一致）
+                  const lineColor = isActive
+                    ? "var(--brand-primary)"
+                    : "var(--toc-line-dim)";
+
+                  const textOpacity = expanded
+                    ? isActive
+                      ? 1
+                      : inactiveOpacity
+                    : 0;
+
+                  return (
                     <div
-                      className="shrink-0 rounded-full"
+                      key={item.id || String(index)}
                       style={{
-                        width: isActive
-                          ? Math.max(28, lineWidth + 10)
-                          : lineWidth,
-                        height: isActive ? 3 : 2,
-                        backgroundColor: lineColor,
-                        opacity: expanded ? 0 : lineOpacity,
-                        boxShadow: isActive
-                          ? "0 0 8px var(--toc-line-glow)"
-                          : "none",
-                        transition:
-                          "width 120ms ease-out, height 120ms ease-out, opacity 120ms ease-out, background-color 120ms ease-out",
-                      }}
-                    />
-
-                    <span
-                      className="ml-3 whitespace-nowrap overflow-hidden text-ellipsis text-sm"
-                      style={{
-                        maxWidth: 170,
-                        color: isActive
-                          ? "var(--toc-text-active)"
-                          : "var(--toc-text-inactive)",
-                        opacity: textOpacity,
-                        visibility: expanded ? "visible" : "hidden",
-                        transition: `opacity ${motionMs}ms ease-out, visibility 0s linear ${expanded ? 0 : motionMs}ms`,
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        width: "100%",
+                        height: `${virtualItem.size}px`,
+                        transform: `translateY(${virtualItem.start}px)`,
                       }}
                     >
-                      {item.text}
-                    </span>
-                  </div>
-                );
-              })}
+                      <div
+                        tabIndex={
+                          index === (highlightIndex >= 0 ? highlightIndex : 0)
+                            ? 0
+                            : -1
+                        }
+                        role="link"
+                        aria-label={item.text}
+                        aria-current={isActive ? "true" : undefined}
+                        onClick={(e) => handleClick(e, item)}
+                        onKeyDown={(e) => handleItemKeyDown(e, item)}
+                        onContextMenu={(e) => handleContextMenu(e, item)}
+                        className="relative flex h-full cursor-pointer items-center overflow-hidden outline-none"
+                        style={{
+                          paddingLeft: indent,
+                          paddingRight: 8,
+                          opacity: expanded
+                            ? 1
+                            : Math.max(0.18, 1 - distance * 0.12),
+                        }}
+                      >
+                        <div
+                          className="shrink-0 rounded-full"
+                          style={{
+                            width: isActive
+                              ? Math.max(28, lineWidth + 10)
+                              : lineWidth,
+                            height: isActive ? 3 : 2,
+                            backgroundColor: lineColor,
+                            opacity: expanded ? 0 : lineOpacity,
+                            boxShadow: isActive
+                              ? "0 0 8px var(--toc-line-glow)"
+                              : "none",
+                            transition:
+                              "width 120ms ease-out, height 120ms ease-out, opacity 120ms ease-out, background-color 120ms ease-out",
+                          }}
+                        />
+
+                        <span
+                          className="ml-3 whitespace-nowrap overflow-hidden text-ellipsis text-sm"
+                          style={{
+                            maxWidth: 170,
+                            color: isActive
+                              ? "var(--toc-text-active)"
+                              : "var(--toc-text-inactive)",
+                            opacity: textOpacity,
+                            visibility: expanded ? "visible" : "hidden",
+                            transition: `opacity ${motionMs}ms ease-out, visibility 0s linear ${expanded ? 0 : motionMs}ms`,
+                          }}
+                        >
+                          {item.text}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
             {/* 固定徽章：钉在面板右上角（relative 面板浮层），不随列表滚动，
                 目录翻页也始终留在视野内；仅 expanded 时显示 */}

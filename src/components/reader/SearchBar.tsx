@@ -89,6 +89,15 @@ const SearchBar: React.FC = memo(() => {
   const pagedSearchRef = useRef<PagedSearchState | null>(null);
   const searchRequestRef = useRef(0);
   const activeQueryRef = useRef("");
+  /** 取消尚未完成的深行跳转解析，避免过期搜索继续占用主线程 */
+  const scrollAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      scrollAbortRef.current?.abort();
+      scrollAbortRef.current = null;
+    };
+  }, []);
 
   // 打开时自动聚焦
   useEffect(() => {
@@ -350,13 +359,24 @@ const SearchBar: React.FC = memo(() => {
       if (!state || !query || !scrollToLine) return;
       clearHighlights();
       const requestId = searchRequestRef.current;
+      scrollAbortRef.current?.abort();
+      const controller = new AbortController();
+      scrollAbortRef.current = controller;
+      const signal = controller.signal;
       void (async () => {
         const hit = await ensurePagedHit(index);
-        if (!hit || requestId !== searchRequestRef.current) return;
+        if (
+          !hit ||
+          signal.aborted ||
+          requestId !== searchRequestRef.current
+        ) {
+          return;
+        }
         if (pagedSearchRef.current !== state) return;
-        const target = await scrollToLine(hit.line);
+        const target = await scrollToLine(hit.line, signal);
         if (
           !target ||
+          signal.aborted ||
           requestId !== searchRequestRef.current ||
           pagedSearchRef.current !== state
         ) {
@@ -382,6 +402,7 @@ const SearchBar: React.FC = memo(() => {
         }
         const attempt = (retries: number) => {
           if (
+            signal.aborted ||
             requestId !== searchRequestRef.current ||
             pagedSearchRef.current !== state
           ) {
@@ -434,6 +455,8 @@ const SearchBar: React.FC = memo(() => {
       clearHighlights();
       const requestId = ++searchRequestRef.current;
       pagedSearchRef.current = null;
+      scrollAbortRef.current?.abort();
+      scrollAbortRef.current = null;
 
       if (!query.trim()) {
         blockMatchesRef.current = [];
