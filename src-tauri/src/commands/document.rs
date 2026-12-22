@@ -1,6 +1,6 @@
 use super::{count_words, decode_markdown_bytes, validate_path, validate_writable_path};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -50,6 +50,8 @@ pub struct SearchHit {
 pub struct SearchDocumentResult {
     pub matches: Vec<SearchHit>,
     pub next_cursor: Option<usize>,
+    /// 仅首页（cursor 为 None）返回总命中数；翻页请求不重复遍历全文计数。
+    pub total_matches: Option<usize>,
     pub version: u64,
 }
 
@@ -463,10 +465,12 @@ impl DocumentStore {
                 ));
             }
         }
+        let include_total = cursor.is_none();
         if query.is_empty() || doc.text.is_empty() {
             return Ok(SearchDocumentResult {
                 matches: Vec::new(),
                 next_cursor: None,
+                total_matches: include_total.then_some(0),
                 version: doc.version,
             });
         }
@@ -477,27 +481,44 @@ impl DocumentStore {
         }
 
         let mut matches: Vec<SearchHit> = Vec::new();
-        while matches.len() < limit {
-            let Some((start, end)) = find_match_ci(&doc.text, query, from) else {
-                break;
-            };
-            let line = doc
-                .line_starts
-                .partition_point(|&st| st as usize <= start)
-                .saturating_sub(1);
-            let line_start = doc.line_starts.get(line).map(|&v| v as usize).unwrap_or(0);
-            matches.push(SearchHit {
-                line,
-                column: start.saturating_sub(line_start),
-                match_len: end.saturating_sub(start),
-            });
+        let mut total = 0usize;
+        let mut page_end_cursor: Option<usize> = None;
+        while let Some((start, end)) = find_match_ci(&doc.text, query, from) {
             if end <= from {
                 break;
             }
-            from = end;
+            total += 1;
+            if matches.len() < limit {
+                let line = doc
+                    .line_starts
+                    .partition_point(|&st| st as usize <= start)
+                    .saturating_sub(1);
+                let line_start = doc.line_starts.get(line).map(|&v| v as usize).unwrap_or(0);
+                matches.push(SearchHit {
+                    line,
+                    column: start.saturating_sub(line_start),
+                    match_len: end.saturating_sub(start),
+                });
+                from = end;
+                if matches.len() == limit {
+                    page_end_cursor = Some(from);
+                    if !include_total {
+                        break;
+                    }
+                }
+            } else {
+                // 首页为得到总数继续扫完剩余文本，但不再构造命中对象
+                from = end;
+            }
         }
 
-        let next_cursor = if matches.len() == limit && from < doc.text.len() {
+        let next_cursor = if include_total {
+            if total > limit {
+                page_end_cursor
+            } else {
+                None
+            }
+        } else if matches.len() == limit && from < doc.text.len() {
             Some(from)
         } else {
             None
@@ -505,6 +526,83 @@ impl DocumentStore {
         Ok(SearchDocumentResult {
             matches,
             next_cursor,
+            total_matches: include_total.then_some(total),
+            version: doc.version,
+        })
+    }
+
+    /// 从尾部向前取一页命中（返回结果仍按文档顺序升序）。
+    /// `before` 为上一批最早命中的字节位置；`next_cursor` 可继续向更早的命中去取。
+    pub fn search_reverse_sync(
+        &self,
+        doc_id: u64,
+        query: &str,
+        before: Option<usize>,
+        limit: Option<usize>,
+        expected_version: Option<u64>,
+    ) -> Result<SearchDocumentResult, String> {
+        let doc_arc = self.get_doc(doc_id)?;
+        let doc = doc_arc
+            .read()
+            .map_err(|_| "Document lock failed".to_string())?;
+        if let Some(expected) = expected_version {
+            if expected != doc.version {
+                return Err(format!(
+                    "{}: expected {}, got {}",
+                    STALE_VERSION_ERROR, expected, doc.version
+                ));
+            }
+        }
+        let limit = limit.unwrap_or(MAX_PAGE_LINES).clamp(1, MAX_PAGE_LINES);
+        let mut end = before.unwrap_or(doc.text.len()).min(doc.text.len());
+        while end > 0 && !doc.text.is_char_boundary(end) {
+            end -= 1;
+        }
+        if query.is_empty() || end == 0 {
+            return Ok(SearchDocumentResult {
+                matches: Vec::new(),
+                next_cursor: None,
+                total_matches: None,
+                version: doc.version,
+            });
+        }
+
+        let slice = &doc.text[..end];
+        let mut ring: VecDeque<(usize, SearchHit)> = VecDeque::with_capacity(limit);
+        let mut dropped = false;
+        let mut from = 0usize;
+        while let Some((start, match_end)) = find_match_ci(slice, query, from) {
+            if match_end <= from {
+                break;
+            }
+            if ring.len() == limit {
+                ring.pop_front();
+                dropped = true;
+            }
+            let line = doc
+                .line_starts
+                .partition_point(|&st| st as usize <= start)
+                .saturating_sub(1);
+            let line_start = doc.line_starts.get(line).map(|&v| v as usize).unwrap_or(0);
+            ring.push_back((
+                start,
+                SearchHit {
+                    line,
+                    column: start.saturating_sub(line_start),
+                    match_len: match_end - start,
+                },
+            ));
+            from = match_end;
+        }
+        let next_cursor = if dropped {
+            ring.front().map(|(start, _)| *start)
+        } else {
+            None
+        };
+        Ok(SearchDocumentResult {
+            matches: ring.into_iter().map(|(_, hit)| hit).collect(),
+            next_cursor,
+            total_matches: None,
             version: doc.version,
         })
     }
@@ -589,4 +687,21 @@ pub async fn search_document(
     })
     .await
     .map_err(|e| format!("search_document task failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn search_document_reverse(
+    doc_id: u64,
+    query: String,
+    before: Option<usize>,
+    limit: Option<usize>,
+    expected_version: Option<u64>,
+    state: State<'_, DocumentStore>,
+) -> Result<SearchDocumentResult, String> {
+    let store = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        store.search_reverse_sync(doc_id, &query, before, limit, expected_version)
+    })
+    .await
+    .map_err(|e| format!("search_document_reverse task failed: {}", e))?
 }

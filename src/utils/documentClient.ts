@@ -33,6 +33,8 @@ export interface DocumentSearchHit {
 export interface DocumentSearchPage {
   matches: DocumentSearchHit[];
   next_cursor: number | null;
+  /** 仅首页（cursor/before 为空）返回总命中数；后续按需翻页为 null */
+  total_matches: number | null;
   version: number;
 }
 
@@ -170,26 +172,55 @@ export async function searchDocumentPage(
   });
 }
 
-/** 分页累加所有匹配（非重叠、大小写不敏感，与旧 SearchBar 语义一致）。 */
-export async function searchAllDocument(
+/** 首页搜索：一次返回首页命中（≤1000 条）与总命中数，不预取后续页。 */
+export async function searchDocumentFirstPage(
   docId: number,
   query: string,
   expectedVersion?: number,
-): Promise<DocumentSearchHit[]> {
-  const hits: DocumentSearchHit[] = [];
-  let cursor: number | null = null;
-  while (true) {
-    const page = await searchDocumentPage(
-      docId,
-      query,
-      cursor,
-      DOCUMENT_LINE_PAGE_LIMIT,
-      expectedVersion,
-    );
-    assertPageVersion(expectedVersion, page.version);
-    hits.push(...page.matches);
-    if (page.next_cursor === null) break;
-    cursor = page.next_cursor;
-  }
-  return hits;
+): Promise<DocumentSearchPage> {
+  const page = await searchDocumentPage(
+    docId,
+    query,
+    null,
+    DOCUMENT_LINE_PAGE_LIMIT,
+    expectedVersion,
+  );
+  assertPageVersion(expectedVersion, page.version);
+  return page;
+}
+
+/** 按 cursor 顺序取下一页命中。 */
+export async function searchDocumentForwardPage(
+  docId: number,
+  query: string,
+  cursor: number,
+  expectedVersion?: number,
+): Promise<DocumentSearchPage> {
+  const page = await searchDocumentPage(
+    docId,
+    query,
+    cursor,
+    DOCUMENT_LINE_PAGE_LIMIT,
+    expectedVersion,
+  );
+  assertPageVersion(expectedVersion, page.version);
+  return page;
+}
+
+/** 从尾部向前按页取命中（用于上一命中回绕到末尾时按需加载）。 */
+export async function searchDocumentReversePage(
+  docId: number,
+  query: string,
+  before: number | null,
+  expectedVersion?: number,
+): Promise<DocumentSearchPage> {
+  const page = await invoke<DocumentSearchPage>("search_document_reverse", {
+    docId,
+    query,
+    before,
+    limit: DOCUMENT_LINE_PAGE_LIMIT,
+    expectedVersion: expectedVersion ?? null,
+  });
+  assertPageVersion(expectedVersion, page.version);
+  return page;
 }

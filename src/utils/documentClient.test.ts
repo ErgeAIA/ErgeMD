@@ -4,7 +4,9 @@ import {
   DOCUMENT_LINE_PAGE_LIMIT,
   fetchAllDocumentText,
   fetchDocumentLinesRange,
-  searchAllDocument,
+  searchDocumentFirstPage,
+  searchDocumentForwardPage,
+  searchDocumentReversePage,
   StaleDocumentError,
   type DocumentMeta,
 } from "./documentClient";
@@ -124,29 +126,21 @@ describe("documentClient pagination", () => {
     });
   });
 
-  it("accumulates search matches through cursors", async () => {
+  it("returns only the first search page with total count", async () => {
     const calls: Array<Record<string, unknown>> = [];
-    invokeMock.mockImplementation(async (_cmd, args) => {
+    invokeMock.mockImplementationOnce(async (_cmd, args) => {
       calls.push(args as Record<string, unknown>);
-      const cursor = (args as { cursor: number | null }).cursor;
-      if (cursor === null) {
-        return {
-          matches: [{ line: 0, column: 0, match_len: 3 }],
-          next_cursor: 10,
-          version: 1,
-        };
-      }
       return {
-        matches: [{ line: 4, column: 2, match_len: 3 }],
-        next_cursor: null,
+        matches: [{ line: 0, column: 0, match_len: 3 }],
+        next_cursor: 10,
+        total_matches: 313340,
         version: 1,
       };
     });
-    const hits = await searchAllDocument(3, "foo", 1);
-    expect(hits).toEqual([
-      { line: 0, column: 0, match_len: 3 },
-      { line: 4, column: 2, match_len: 3 },
-    ]);
+    const page = await searchDocumentFirstPage(3, "foo", 1);
+    expect(page.matches).toHaveLength(1);
+    expect(page.total_matches).toBe(313340);
+    expect(page.next_cursor).toBe(10);
     expect(calls).toEqual([
       {
         docId: 3,
@@ -155,14 +149,64 @@ describe("documentClient pagination", () => {
         limit: DOCUMENT_LINE_PAGE_LIMIT,
         expectedVersion: 1,
       },
+    ]);
+  });
+
+  it("fetches forward and reverse search pages on demand", async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    invokeMock.mockImplementation(async (cmd, args) => {
+      calls.push({ cmd, ...(args as Record<string, unknown>) });
+      if (cmd === "search_document_reverse") {
+        return {
+          matches: [{ line: 9, column: 1, match_len: 3 }],
+          next_cursor: 99,
+          total_matches: null,
+          version: 1,
+        };
+      }
+      return {
+        matches: [{ line: 4, column: 2, match_len: 3 }],
+        next_cursor: null,
+        total_matches: null,
+        version: 1,
+      };
+    });
+    const next = await searchDocumentForwardPage(3, "foo", 10, 1);
+    expect(next.matches).toEqual([{ line: 4, column: 2, match_len: 3 }]);
+    expect(next.total_matches).toBeNull();
+    const tail = await searchDocumentReversePage(3, "foo", null, 1);
+    expect(tail.matches).toEqual([{ line: 9, column: 1, match_len: 3 }]);
+    expect(tail.next_cursor).toBe(99);
+    expect(calls).toEqual([
       {
+        cmd: "search_document",
         docId: 3,
         query: "foo",
         cursor: 10,
         limit: DOCUMENT_LINE_PAGE_LIMIT,
         expectedVersion: 1,
       },
+      {
+        cmd: "search_document_reverse",
+        docId: 3,
+        query: "foo",
+        before: null,
+        limit: DOCUMENT_LINE_PAGE_LIMIT,
+        expectedVersion: 1,
+      },
     ]);
+  });
+
+  it("throws StaleDocumentError on search page version mismatch", async () => {
+    invokeMock.mockResolvedValueOnce({
+      matches: [],
+      next_cursor: null,
+      total_matches: 0,
+      version: 2,
+    });
+    await expect(searchDocumentFirstPage(3, "foo", 1)).rejects.toBeInstanceOf(
+      StaleDocumentError,
+    );
   });
 });
 

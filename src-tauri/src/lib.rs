@@ -223,6 +223,7 @@ pub fn run() {
             commands::document::read_document_lines,
             commands::document::replace_document_lines,
             commands::document::search_document,
+            commands::document::search_document_reverse,
             commands::file_exists,
             commands::get_file_mtime,
             commands::write_file,

@@ -226,6 +226,7 @@ fn search_is_case_insensitive_non_overlapping_and_paged() {
     assert_eq!(page.matches[0].column, 0);
     assert_eq!(page.matches[0].match_len, 5);
     assert_eq!(page.matches[1].column, 6);
+    assert_eq!(page.total_matches, Some(3));
     assert!(page.next_cursor.is_some());
 
     let rest = temp
@@ -235,6 +236,7 @@ fn search_is_case_insensitive_non_overlapping_and_paged() {
     assert_eq!(rest.matches.len(), 1);
     assert_eq!(rest.matches[0].column, 12);
     assert_eq!(rest.next_cursor, None);
+    assert_eq!(rest.total_matches, None);
 
     let cjk = temp
         .store
@@ -244,6 +246,7 @@ fn search_is_case_insensitive_non_overlapping_and_paged() {
     assert_eq!(cjk.matches[0].line, 2);
     assert_eq!(cjk.matches[0].column, 0);
     assert_eq!(cjk.matches[1].column, 6);
+    assert_eq!(cjk.total_matches, Some(2));
 
     // 不重叠：aaaa 中搜索 aa 得到 2 个而不是 3 个
     let temp2 = TempDoc::new("overlap", "aaaa");
@@ -253,6 +256,16 @@ fn search_is_case_insensitive_non_overlapping_and_paged() {
         .search_sync(meta2.doc_id, "aa", None, Some(10), None)
         .unwrap();
     assert_eq!(hits.matches.len(), 2);
+    assert_eq!(hits.total_matches, Some(2));
+
+    // 命中数刚好等于页上限时返回总数且无需继续翻页
+    let exact = temp2
+        .store
+        .search_sync(meta2.doc_id, "aa", None, Some(2), None)
+        .unwrap();
+    assert_eq!(exact.matches.len(), 2);
+    assert_eq!(exact.total_matches, Some(2));
+    assert_eq!(exact.next_cursor, None);
 
     let empty = temp
         .store
@@ -260,6 +273,47 @@ fn search_is_case_insensitive_non_overlapping_and_paged() {
         .unwrap();
     assert!(empty.matches.is_empty());
     assert_eq!(empty.next_cursor, None);
+    assert_eq!(empty.total_matches, Some(0));
+}
+
+#[test]
+fn search_reverse_pages_from_tail_without_recounting() {
+    let temp = TempDoc::new("reverse", "Alpha alpha ALPHA\nbeta\n中文中文\n");
+    let meta = temp.open();
+
+    let tail = temp
+        .store
+        .search_reverse_sync(meta.doc_id, "alpha", None, Some(2), Some(1))
+        .unwrap();
+    assert_eq!(tail.matches.len(), 2);
+    assert_eq!(tail.matches[0].column, 6);
+    assert_eq!(tail.matches[1].column, 12);
+    assert_eq!(tail.total_matches, None);
+    assert!(tail.next_cursor.is_some());
+
+    let head = temp
+        .store
+        .search_reverse_sync(meta.doc_id, "alpha", tail.next_cursor, Some(2), Some(1))
+        .unwrap();
+    assert_eq!(head.matches.len(), 1);
+    assert_eq!(head.matches[0].column, 0);
+    assert_eq!(head.next_cursor, None);
+
+    let over = temp
+        .store
+        .search_reverse_sync(meta.doc_id, "alpha", None, Some(10), Some(1))
+        .unwrap();
+    assert_eq!(over.matches.len(), 3);
+    assert_eq!(over.next_cursor, None);
+
+    let cjk = temp
+        .store
+        .search_reverse_sync(meta.doc_id, "中文", None, Some(1), Some(1))
+        .unwrap();
+    assert_eq!(cjk.matches.len(), 1);
+    assert_eq!(cjk.matches[0].line, 2);
+    assert_eq!(cjk.matches[0].column, 6);
+    assert!(cjk.next_cursor.is_some());
 }
 
 #[test]
@@ -361,6 +415,8 @@ fn large_synthetic_document_paging_search_and_edit() {
         .unwrap();
     assert_eq!(found.matches.len(), 1);
     assert_eq!(found.matches[0].line, line_count - 1);
+    assert_eq!(found.total_matches, Some(1));
+    assert_eq!(found.next_cursor, None);
 
     // 编辑末行并写盘
     let updated = temp

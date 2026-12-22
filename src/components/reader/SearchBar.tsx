@@ -6,11 +6,43 @@ import { queryActiveMarkdownBody } from "@/utils/domUtils";
 import { parseMarkdownBlocks } from "@/utils/markdownBlocks";
 import {
   isStaleDocumentError,
-  searchAllDocument,
+  searchDocumentFirstPage,
+  searchDocumentForwardPage,
+  searchDocumentReversePage,
   type DocumentSearchHit,
 } from "@/utils/documentClient";
 import React, { memo, useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+
+interface PagedSearchState {
+  query: string;
+  docId: number;
+  version: number;
+  total: number;
+  /** 从头开始的连续已加载命中 */
+  forwardHits: DocumentSearchHit[];
+  forwardCursor: number | null;
+  /** 从尾部向前按需加载的连续命中后缀 */
+  tailHits: DocumentSearchHit[];
+  tailCursor: number | null;
+  tailLoaded: boolean;
+  /** 串行化翻页请求，避免快速切换命中时并发请求同一游标 */
+  queue: Promise<void>;
+}
+
+function findLoadedPagedHit(
+  state: PagedSearchState,
+  index: number,
+): DocumentSearchHit | null {
+  if (index >= 0 && index < state.forwardHits.length) {
+    return state.forwardHits[index];
+  }
+  const tailStart = state.total - state.tailHits.length;
+  if (state.tailHits.length > 0 && index >= tailStart && index < state.total) {
+    return state.tailHits[index - tailStart];
+  }
+  return null;
+}
 
 /**
  * 文内搜索栏 — 固定在视口顶部居中。
@@ -18,19 +50,19 @@ import { useTranslation } from "react-i18next";
  * Enter/Shift+Enter 切换匹配，Escape 关闭。
  *
  * 适配本地 readerStore 接口：
- * - searchQuery / searchResults (number[]) / currentSearchIndex
- * - setSearchQuery / setSearchResults / setCurrentSearchIndex
+ * - searchQuery / searchResultCount / currentSearchIndex
+ * - setSearchQuery / setSearchResultCount / setCurrentSearchIndex
  * - openSearch / closeSearch / nextMatch / prevMatch
  */
 const SearchBar: React.FC = memo(() => {
   const { t } = useTranslation();
   const interactionConfig = useInteractionConfig();
   const searchQuery = useReaderStore((s) => s.searchQuery);
-  const searchResults = useReaderStore((s) => s.searchResults);
+  const searchResultCount = useReaderStore((s) => s.searchResultCount);
   const currentSearchIndex = useReaderStore((s) => s.currentSearchIndex);
   const isSearchOpen = useReaderStore((s) => s.isSearchOpen);
   const setSearchQuery = useReaderStore((s) => s.setSearchQuery);
-  const setSearchResults = useReaderStore((s) => s.setSearchResults);
+  const setSearchResultCount = useReaderStore((s) => s.setSearchResultCount);
   const setCurrentSearchIndex = useReaderStore((s) => s.setCurrentSearchIndex);
   const closeSearch = useReaderStore((s) => s.closeSearch);
   const nextMatch = useReaderStore((s) => s.nextMatch);
@@ -53,8 +85,8 @@ const SearchBar: React.FC = memo(() => {
   const blockMatchesRef = useRef<{ blockIndex: number; occurrence: number }[]>(
     [],
   );
-  /** 文档会话（分页）模式：Rust 搜索返回的命中行列表 */
-  const pagedMatchesRef = useRef<DocumentSearchHit[]>([]);
+  /** 文档会话（分页）模式：首页命中 + 总数，其余页按需懒加载 */
+  const pagedSearchRef = useRef<PagedSearchState | null>(null);
   const searchRequestRef = useRef(0);
   const activeQueryRef = useRef("");
 
@@ -232,27 +264,129 @@ const SearchBar: React.FC = memo(() => {
     [clearHighlights, getScrollContainer, highlightWithin, scrollToBlockIndex],
   );
 
+  /** 确保分页搜索的第 index 个命中已加载（首页已含前 1000 条，其余按需取页）。 */
+  const ensurePagedHit = useCallback(
+    async (index: number): Promise<DocumentSearchHit | null> => {
+      const state = pagedSearchRef.current;
+      const requestId = searchRequestRef.current;
+      if (!state || index < 0 || index >= state.total) return null;
+      const isCurrent = () =>
+        pagedSearchRef.current === state &&
+        searchRequestRef.current === requestId;
+      let hit = findLoadedPagedHit(state, index);
+      while (!hit) {
+        if (!isCurrent()) return null;
+        const tailStart = state.total - state.tailHits.length;
+        const canForward =
+          state.forwardCursor !== null && index >= state.forwardHits.length;
+        const canReverse =
+          index < tailStart &&
+          (state.tailLoaded ? state.tailCursor !== null : true);
+        let direction: "forward" | "reverse" | null = null;
+        if (!state.tailLoaded && index === state.total - 1) {
+          direction = "reverse";
+        } else if (canForward && canReverse) {
+          const forwardDistance = index - state.forwardHits.length;
+          const reverseDistance = tailStart - 1 - index;
+          direction =
+            forwardDistance <= reverseDistance ? "forward" : "reverse";
+        } else if (canForward) {
+          direction = "forward";
+        } else if (canReverse) {
+          direction = "reverse";
+        }
+        if (!direction) return null;
+
+        const run = state.queue.then(async () => {
+          if (!isCurrent()) return;
+          if (findLoadedPagedHit(state, index)) return;
+          if (direction === "forward") {
+            const cursor = state.forwardCursor;
+            if (cursor === null) return;
+            const page = await searchDocumentForwardPage(
+              state.docId,
+              state.query,
+              cursor,
+              state.version,
+            );
+            if (!isCurrent()) return;
+            state.forwardHits = [...state.forwardHits, ...page.matches];
+            state.forwardCursor = page.next_cursor;
+          } else {
+            const page = await searchDocumentReversePage(
+              state.docId,
+              state.query,
+              state.tailLoaded ? state.tailCursor : null,
+              state.version,
+            );
+            if (!isCurrent()) return;
+            state.tailHits = [...page.matches, ...state.tailHits];
+            state.tailCursor = page.next_cursor;
+            state.tailLoaded = true;
+          }
+        });
+        state.queue = run.catch(() => {});
+        try {
+          await run;
+        } catch (err) {
+          if (!isStaleDocumentError(err)) {
+            console.error("Document search paging failed:", err);
+          }
+          return null;
+        }
+        if (!isCurrent()) return null;
+        hit = findLoadedPagedHit(state, index);
+      }
+      return hit;
+    },
+    [],
+  );
+
   /** 文档会话（分页）模式跳转：按行号惰性解析到目标块，再就地高亮 */
   const gotoPagedMatch = useCallback(
     (index: number) => {
-      const hit = pagedMatchesRef.current[index];
+      const state = pagedSearchRef.current;
       const query = activeQueryRef.current;
-      if (!hit || !query || !scrollToLine) return;
+      if (!state || !query || !scrollToLine) return;
       clearHighlights();
       const requestId = searchRequestRef.current;
       void (async () => {
+        const hit = await ensurePagedHit(index);
+        if (!hit || requestId !== searchRequestRef.current) return;
+        if (pagedSearchRef.current !== state) return;
         const target = await scrollToLine(hit.line);
-        if (!target || requestId !== searchRequestRef.current) return;
-        const hits = pagedMatchesRef.current;
+        if (
+          !target ||
+          requestId !== searchRequestRef.current ||
+          pagedSearchRef.current !== state
+        ) {
+          return;
+        }
         let occurrence = 0;
-        for (let i = 0; i < index; i++) {
-          const h = hits[i];
-          if (h.line >= target.startLine && h.line <= target.endLine) {
+        const countsBefore = (globalIndex: number, h: DocumentSearchHit) =>
+          globalIndex < index &&
+          h.line >= target.startLine &&
+          h.line <= target.endLine;
+        for (let i = 0; i < state.forwardHits.length; i++) {
+          if (countsBefore(i, state.forwardHits[i])) occurrence += 1;
+        }
+        const tailStart = state.total - state.tailHits.length;
+        for (let j = 0; j < state.tailHits.length; j++) {
+          const globalIndex = tailStart + j;
+          if (
+            globalIndex >= state.forwardHits.length &&
+            countsBefore(globalIndex, state.tailHits[j])
+          ) {
             occurrence += 1;
           }
         }
         const attempt = (retries: number) => {
-          if (requestId !== searchRequestRef.current) return;
+          if (
+            requestId !== searchRequestRef.current ||
+            pagedSearchRef.current !== state
+          ) {
+            return;
+          }
           const blockEl = document.querySelector<HTMLElement>(
             `[data-index="${target.blockIndex}"]`,
           );
@@ -284,7 +418,13 @@ const SearchBar: React.FC = memo(() => {
         setTimeout(() => attempt(3), 150);
       })();
     },
-    [clearHighlights, getScrollContainer, highlightWithin, scrollToLine],
+    [
+      clearHighlights,
+      getScrollContainer,
+      highlightWithin,
+      scrollToLine,
+      ensurePagedHit,
+    ],
   );
 
   // 搜索高亮
@@ -293,11 +433,11 @@ const SearchBar: React.FC = memo(() => {
       // 清除之前的高亮
       clearHighlights();
       const requestId = ++searchRequestRef.current;
-      pagedMatchesRef.current = [];
+      pagedSearchRef.current = null;
 
       if (!query.trim()) {
         blockMatchesRef.current = [];
-        setSearchResults([]);
+        setSearchResultCount(0);
         return;
       }
 
@@ -315,15 +455,27 @@ const SearchBar: React.FC = memo(() => {
         activeQueryRef.current = query;
         void (async () => {
           try {
-            const hits = await searchAllDocument(
+            const page = await searchDocumentFirstPage(
               sessionDocId,
               query,
               session.version,
             );
             if (requestId !== searchRequestRef.current) return;
-            pagedMatchesRef.current = hits;
-            setSearchResults(hits.map((_, i) => i));
-            if (hits.length > 0) {
+            const total = page.total_matches ?? page.matches.length;
+            pagedSearchRef.current = {
+              query,
+              docId: sessionDocId,
+              version: session.version,
+              total,
+              forwardHits: page.matches,
+              forwardCursor: page.next_cursor,
+              tailHits: [],
+              tailCursor: null,
+              tailLoaded: false,
+              queue: Promise.resolve(),
+            };
+            setSearchResultCount(total);
+            if (total > 0) {
               // 先归位再置 0，确保命中下标未变化时 effect 仍会触发跳转
               setCurrentSearchIndex(-1);
               setTimeout(() => {
@@ -337,7 +489,7 @@ const SearchBar: React.FC = memo(() => {
             if (!isStaleDocumentError(err)) {
               console.error("Document search failed:", err);
             }
-            setSearchResults([]);
+            setSearchResultCount(0);
           }
         })();
         return;
@@ -364,7 +516,7 @@ const SearchBar: React.FC = memo(() => {
         });
 
         blockMatchesRef.current = matches;
-        setSearchResults(matches.map((_, i) => i));
+        setSearchResultCount(matches.length);
         if (matches.length > 0) {
           // 先归位再置 0，确保命中下标未变化时 effect 仍会触发跳转
           setCurrentSearchIndex(-1);
@@ -376,7 +528,7 @@ const SearchBar: React.FC = memo(() => {
       // 在 markdown-body 中搜索
       const container = queryActiveMarkdownBody();
       if (!container) {
-        setSearchResults([]);
+        setSearchResultCount(0);
         return;
       }
 
@@ -444,7 +596,7 @@ const SearchBar: React.FC = memo(() => {
       }
 
       highlightSpansRef.current = matches;
-      setSearchResults(matches.map((_, i) => i));
+      setSearchResultCount(matches.length);
 
       // 滚动到第一个匹配（使用 container.scrollTo，禁止 scrollIntoView）
       if (matches.length > 0) {
@@ -454,7 +606,7 @@ const SearchBar: React.FC = memo(() => {
     },
     [
       clearHighlights,
-      setSearchResults,
+      setSearchResultCount,
       setCurrentSearchIndex,
       getScrollContainer,
       scrollToMatch,
@@ -491,7 +643,7 @@ const SearchBar: React.FC = memo(() => {
   // 监听 currentSearchIndex 变化，跳转到对应匹配
   useEffect(() => {
     if (currentSearchIndex < 0) return;
-    if (scrollToLine && pagedMatchesRef.current.length > 0) {
+    if (scrollToLine && (pagedSearchRef.current?.total ?? 0) > 0) {
       gotoPagedMatch(currentSearchIndex);
     } else if (scrollToBlockIndex) {
       gotoBlockMatch(currentSearchIndex);
@@ -537,7 +689,7 @@ const SearchBar: React.FC = memo(() => {
 
   if (!isSearchOpen) return null;
 
-  const matchCount = searchResults.length;
+  const matchCount = searchResultCount;
   const displayIndex = currentSearchIndex >= 0 ? currentSearchIndex + 1 : 0;
 
   return (

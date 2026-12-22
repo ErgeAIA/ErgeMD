@@ -11,7 +11,7 @@ export interface LineScrollTarget {
 interface ReaderState {
   // 搜索状态
   searchQuery: string;
-  searchResults: number[];
+  searchResultCount: number;
   currentSearchIndex: number;
   isSearchOpen: boolean;
   /** 按文件路径注册：多 Tab 常驻时避免互相覆盖 */
@@ -49,7 +49,7 @@ interface ReaderState {
 
   // ===== Actions =====
   setSearchQuery: (query: string) => void;
-  setSearchResults: (results: number[]) => void;
+  setSearchResultCount: (count: number) => void;
   setCurrentSearchIndex: (index: number) => void;
   clearSearch: () => void;
   openSearch: () => void;
@@ -91,7 +91,7 @@ const toastTimers = new Map<string, number>();
 
 export const useReaderStore = create<ReaderState>((set, get) => ({
   searchQuery: "",
-  searchResults: [],
+  searchResultCount: 0,
   currentSearchIndex: -1,
   isSearchOpen: false,
   scrollToBlockIndexByPath: {},
@@ -110,13 +110,14 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
   quickEditLineRange: null,
 
   setSearchQuery: (query) => {
-    set({ searchQuery: query, searchResults: [], currentSearchIndex: -1 });
+    set({ searchQuery: query, searchResultCount: 0, currentSearchIndex: -1 });
   },
 
-  setSearchResults: (results) => {
+  setSearchResultCount: (count) => {
+    const nextCount = Math.max(0, count);
     set({
-      searchResults: results,
-      currentSearchIndex: results.length > 0 ? 0 : -1,
+      searchResultCount: nextCount,
+      currentSearchIndex: nextCount > 0 ? 0 : -1,
     });
   },
 
@@ -127,7 +128,7 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
   clearSearch: () => {
     set({
       searchQuery: "",
-      searchResults: [],
+      searchResultCount: 0,
       currentSearchIndex: -1,
       isSearchOpen: false,
     });
@@ -137,7 +138,7 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
     set({
       isSearchOpen: true,
       searchQuery: "",
-      searchResults: [],
+      searchResultCount: 0,
       currentSearchIndex: -1,
     });
   },
@@ -148,21 +149,21 @@ export const useReaderStore = create<ReaderState>((set, get) => ({
   },
 
   nextMatch: () => {
-    const { searchResults, currentSearchIndex } = get();
-    if (searchResults.length === 0) return;
+    const { searchResultCount, currentSearchIndex } = get();
+    if (searchResultCount === 0) return;
     const next =
-      currentSearchIndex >= searchResults.length - 1
+      currentSearchIndex >= searchResultCount - 1
         ? 0
         : currentSearchIndex + 1;
     set({ currentSearchIndex: next });
   },
 
   prevMatch: () => {
-    const { searchResults, currentSearchIndex } = get();
-    if (searchResults.length === 0) return;
+    const { searchResultCount, currentSearchIndex } = get();
+    if (searchResultCount === 0) return;
     const prev =
       currentSearchIndex <= 0
-        ? searchResults.length - 1
+        ? searchResultCount - 1
         : currentSearchIndex - 1;
     set({ currentSearchIndex: prev });
   },
