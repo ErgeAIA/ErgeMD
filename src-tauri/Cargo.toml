@@ -1,6 +1,6 @@
 [package]
 name = "ergemd"
-version = "0.7.3"
+version = "0.8.0"
 description = "ErgeMD - A Markdown Reader"
 authors = ["ErgeAIA <ergeaia@agent.qq.com>"]
 edition = "2021"

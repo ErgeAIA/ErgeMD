@@ -19,6 +19,19 @@ description: >
 
 ---
 
+## DEC-059: v0.8.0 发版前准备——清理旧跳转脚本、定版与发布元数据
+
+- **日期**：2026-12-23
+- **背景**：v0.7.3 之后已累积 Rust 文档会话、懒加载、搜索/导出优化与虚拟滚动/目录跳转修复，用户确认删除已无调用方的 `src/utils/scrollToHeading.ts`，并要求只做发版前准备，实际发版（tag、推送、构建发布）交给其它 AI 完成。
+- **决策**：
+  - 删除旧 `src/utils/scrollToHeading.ts`，不保留兼容层；
+  - 下一版本定为 `0.8.0`（含大文档处理链路与首屏加载架构优化，按 SemVer 走次版本号），同步 `package.json` / `Cargo.toml` / `tauri.conf.json` / `Cargo.lock`；
+  - 补齐中英 `CHANGELOG` `[0.8.0]` 段落并保持 `[Unreleased]` 为空（满足 release contract），README 双语下载链接与 `v0.8.0` 对齐；
+  - 不创建 tag、不推送发版、不触发 CI 发布；仅完成本地清理、元数据更新与全量门禁/构建验证。
+- **验证**：`pnpm test` 29 文件 / 472 passed；`pnpm test:rust` 62 passed、1 ignored；`pnpm lint` 0 errors / 47 既有 warnings；`pnpm theme:generate:check` 14 套一致；`pnpm check:agent-text` 与 `pnpm test:agent-contract` 12/12 通过（含 release contract 版本/README/Unreleased 检查）；`pnpm build`（含 tsc 与懒加载断言）通过；`pnpm exec tauri build --no-bundle --config '{"build":{"beforeBuildCommand":""}}'` 成功产出 release 可执行文件（版本 0.8.0）。未创建 tag、未推送、未触发 CI 发布。
+
+---
+
 ## DEC-058: 浮动目录跳转改为单控制器动态目标滚动（飞行段 + 终端阻尼 + 图表延迟渲染）
 
 - **日期**：2026-12-23
@@ -30,7 +43,7 @@ description: >
   - 新增 [tocJumpActivity.ts](file:///d:/Workspace/Code/ErgeMD/src/utils/tocJumpActivity.ts)：跳转期间暂停 Mermaid / PlantUML 渲染队列与 IntersectionObserver 激活，避免经过图表时渲染长任务及高度变化扰动目标；跳转结束恢复渲染；
   - 用户滚轮/触摸/按键/指针操作或新跳转可立即取消；同步修复 `FloatingTOC` 非虚拟模式高亮判断线未计 `scrollOffset`、改用相对滚动容器坐标缓存。
 - **验证**（release 实测 10,161 行 / 108 mermaid 文档，目标约 47.7k px）：轨迹单调、无过冲、无反向回拉；末尾 160ms 位移 47579→47655→47675→47683→47685 平滑收敛；跳转期间 longtask 为 0，rAF 帧间隔 p50=7ms、p90=9ms、p99=15ms、max=55ms、>25ms 仅 2 帧；此前单帧最大 5,307px 跳变消失。小文档跳转同样无过冲且目录高亮正确落在点击章节。新增 4 条控制器单测，全量 472 条测试、lint、tsc/build、文档与契约门禁通过。
-- **遗留**：旧 [scrollToHeading.ts](file:///d:/Workspace/Code/ErgeMD/src/utils/scrollToHeading.ts) 已无调用方，按“删除文件需确认”的红线暂保留，用户确认后可删除。
+- **后续（2026-12-23）**：旧 `src/utils/scrollToHeading.ts` 已无调用方，用户确认后已删除；新控制器统一虚拟与普通模式跳转。
 
 ---
 
