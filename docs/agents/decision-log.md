@@ -19,6 +19,21 @@ description: >
 
 ---
 
+## DEC-058: 浮动目录跳转改为单控制器动态目标滚动（飞行段 + 终端阻尼 + 图表延迟渲染）
+
+- **日期**：2026-12-23
+- **背景**：用户反馈点击浮动目录跳转不丝滑、末尾定位有明显瞄准卡顿。实机轨迹复现：原实现先调用 `virtualizer.scrollToIndex` 原生 smooth，再由 `jumpToHeadingWithRetry` 每 120ms 用 `behavior: "auto"` 校正、最多 12 次；虚拟列表目标 offset 依赖块测量，实测目标会随测量在 42.7k→51k 间漂移，原生 smooth 结束点偏离约 5k px，校正循环造成 39.5k→40.2k 爬行和最大 5,307px 单帧跳变。根因是同一 `scrollTop` 被原生 smooth、校正定时器与虚拟测量补偿交替写入，且目标坐标是动态变量，不可能用“先滚再事后校正”得到连续轨迹。
+- **决策**：
+  - 新增 [tocScrollController.ts](file:///d:/Workspace/Code/ErgeMD/src/utils/tocScrollController.ts)：由唯一 rAF 控制器独占 TOC 跳转期间的 `scrollTop` 写入，彻底移除 TOC 路径的原生 smooth 与定时 auto 校正；
+  - 每帧读取实时目标：标题已渲染用精确 DOM 坐标，未渲染用虚拟列表 `getOffsetForIndex(index, "start") + 父容器偏移`；目标测量变化只改变下一帧目标速度；
+  - 轨迹采用“飞行段 easeInOutSine 速度剖面（峰值约为均值 1.57×）+ 终端临界阻尼收敛（ω=24）”，速度通过加速度上限积分保证连续；精确目标/终端阶段加入制动包络 `v <= ω|e|` 与防穿越约束，消除目标 late measurement 导致的冲过头再回拉；
+  - 新增 [tocJumpActivity.ts](file:///d:/Workspace/Code/ErgeMD/src/utils/tocJumpActivity.ts)：跳转期间暂停 Mermaid / PlantUML 渲染队列与 IntersectionObserver 激活，避免经过图表时渲染长任务及高度变化扰动目标；跳转结束恢复渲染；
+  - 用户滚轮/触摸/按键/指针操作或新跳转可立即取消；同步修复 `FloatingTOC` 非虚拟模式高亮判断线未计 `scrollOffset`、改用相对滚动容器坐标缓存。
+- **验证**（release 实测 10,161 行 / 108 mermaid 文档，目标约 47.7k px）：轨迹单调、无过冲、无反向回拉；末尾 160ms 位移 47579→47655→47675→47683→47685 平滑收敛；跳转期间 longtask 为 0，rAF 帧间隔 p50=7ms、p90=9ms、p99=15ms、max=55ms、>25ms 仅 2 帧；此前单帧最大 5,307px 跳变消失。小文档跳转同样无过冲且目录高亮正确落在点击章节。新增 4 条控制器单测，全量 472 条测试、lint、tsc/build、文档与契约门禁通过。
+- **遗留**：旧 [scrollToHeading.ts](file:///d:/Workspace/Code/ErgeMD/src/utils/scrollToHeading.ts) 已无调用方，按“删除文件需确认”的红线暂保留，用户确认后可删除。
+
+---
+
 ## DEC-057: 统一自动档位订阅与虚拟渲染阈值，修复 1 万行文档卡顿/TOC 迟滞/滚动跳回
 
 - **日期**：2026-12-23

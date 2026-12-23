@@ -4,6 +4,10 @@ import { useTheme } from "../../hooks/useTheme";
 import SVGPreview from "./SVGPreview";
 import { sanitizeSvg } from "../../utils/sanitizeSvg";
 import { useReaderStore } from "@/stores/readerStore";
+import {
+  isTocJumpActive,
+  onTocJumpActiveChange,
+} from "@/utils/tocJumpActivity";
 
 import vizGlobalUrl from "@plantuml/core/viz-global.js?url";
 
@@ -38,6 +42,7 @@ let isPlantumlRendering = false;
 
 const processPlantumlQueue = async () => {
   if (isPlantumlRendering) return;
+  if (isTocJumpActive()) return;
   isPlantumlRendering = true;
 
   while (plantumlRenderQueue.length > 0) {
@@ -76,7 +81,14 @@ const processPlantumlQueue = async () => {
   }
 
   isPlantumlRendering = false;
+  if (plantumlRenderQueue.length > 0 && !isTocJumpActive()) {
+    void processPlantumlQueue();
+  }
 };
+
+onTocJumpActiveChange((active) => {
+  if (!active) void processPlantumlQueue();
+});
 
 const enqueueRender = (
   lines: string[],
@@ -236,18 +248,41 @@ const PlantUMLDiagram: React.FC<PlantUMLDiagramProps> = memo(
       const el = containerRef.current;
       if (!el) return;
 
+      let pendingWhileJumping = false;
+      const isWithinLazyMargin = () => {
+        const rect = el.getBoundingClientRect();
+        const viewportHeight =
+          window.innerHeight || document.documentElement.clientHeight;
+        return rect.bottom > -200 && rect.top < viewportHeight + 200;
+      };
+
       const observer = new IntersectionObserver(
         ([entry]) => {
-          if (entry.isIntersecting) {
-            setIsVisible(true);
-            observer.disconnect();
+          if (!entry.isIntersecting) return;
+          if (isTocJumpActive()) {
+            pendingWhileJumping = true;
+            return;
           }
+          setIsVisible(true);
+          observer.disconnect();
         },
         { rootMargin: "200px 0px" },
       );
 
+      const unsubscribeJump = onTocJumpActiveChange((active) => {
+        if (active || !pendingWhileJumping) return;
+        pendingWhileJumping = false;
+        if (isWithinLazyMargin()) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
+      });
+
       observer.observe(el);
-      return () => observer.disconnect();
+      return () => {
+        unsubscribeJump();
+        observer.disconnect();
+      };
     }, [exportMode]);
 
     useEffect(() => {

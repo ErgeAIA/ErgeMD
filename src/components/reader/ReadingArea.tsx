@@ -3,7 +3,13 @@ import { useFileStore } from "@/stores/fileStore";
 import { useDocumentStore } from "@/stores/documentStore";
 import type { VirtualTocItem } from "@/types/markdownBlock";
 import { countLines } from "@/utils/autoConfig";
-import { jumpToHeadingWithRetry, scheduleScrollCorrection } from "@/utils/scrollToHeading";
+import {
+  findHeadingElement,
+  measureHeadingScrollTop,
+  startTocScroll,
+  type TocScrollTarget,
+} from "@/utils/tocScrollController";
+import { setTocJumpActive } from "@/utils/tocJumpActivity";
 import { Component, memo, useEffect, useMemo, useRef, useState } from "react";
 import { useSettingsStore } from "../../stores/settingsStore";
 import {
@@ -41,10 +47,8 @@ const ReadingArea = memo(
     const session = useDocumentStore((s) => s.sessions[filePath]);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const virtualMarkdownRef = useRef<VirtualMarkdownViewHandle>(null);
-    // TOC 点击校准的取消函数
-    const cancelCorrectionRef = useRef<(() => void) | null>(null);
-    // 文档打开时间戳，用于布局稳定窗口判断
-    const docOpenTimeRef = useRef(Date.now());
+    // 当前 TOC 跳转动画的取消函数
+    const stopTocScrollRef = useRef<(() => void) | null>(null);
 
     // 判断是否使用虚拟列表（Rust 文档会话模式下内容为空，行数取元数据并强制虚拟视图）
     const contentLineCount = useMemo(() => countLines(content), [content]);
@@ -67,6 +71,14 @@ const ReadingArea = memo(
       };
     }, [isActive, onScrollReady]);
 
+    // 卸载或切换文档时停止进行中的 TOC 滚动动画
+    useEffect(() => {
+      return () => {
+        stopTocScrollRef.current?.();
+        stopTocScrollRef.current = null;
+      };
+    }, [filePath]);
+
     // scroll listener：实时将百分比写入内存缓存
     useEffect(() => {
       const el = scrollContainerRef.current;
@@ -85,9 +97,6 @@ const ReadingArea = memo(
     useEffect(() => {
       const el = scrollContainerRef.current;
       if (!el) return;
-
-      // 重置文档打开时间
-      docOpenTimeRef.current = Date.now();
 
       let cancelled = false;
       let targetPct: number | null = null;
@@ -166,64 +175,77 @@ const ReadingArea = memo(
               scrollContainerRef={scrollContainerRef}
               items={useVirtual ? virtualTocItems : undefined}
               onScrollToBlock={(tocIndex) => {
-                  const SCROLL_OFFSET = config.toc.scrollOffset;
-                  // 取消上一次的校准任务
-                  cancelCorrectionRef.current?.();
+                const container = scrollContainerRef.current;
+                if (!container) return;
+                const scrollOffset = config.toc.scrollOffset;
+                stopTocScrollRef.current?.();
+                stopTocScrollRef.current = null;
 
-                  if (useVirtual) {
-                    const targetVirtualTocItem = virtualTocItems[tocIndex];
-                    const blockIndex = targetVirtualTocItem?.blockIndex;
-                    const headingId = targetVirtualTocItem?.id;
-                    const container = scrollContainerRef.current;
-                    if (blockIndex !== undefined && headingId && container) {
-                      // 近似滚动（smooth）先把目标滚入渲染窗口，再由收敛循环精确校正：
-                      // scrollToIndex 用估算高度，误差大时落点远离目标、目标块未渲染，
-                      // 此时重发 scrollToIndex（测量数据随渲染 refine）而非静默放弃
-                      virtualMarkdownRef.current?.scrollToBlockIndex(blockIndex);
-                      cancelCorrectionRef.current = jumpToHeadingWithRetry({
-                        container,
-                        headingId,
-                        scrollOffset: SCROLL_OFFSET,
-                        onTargetMissing: () =>
-                          virtualMarkdownRef.current?.scrollToBlockIndex(
-                            blockIndex,
+                const startJump = (target: TocScrollTarget) => {
+                  setTocJumpActive(true);
+                  stopTocScrollRef.current = startTocScroll({
+                    container,
+                    target,
+                    onFinish: () => {
+                      stopTocScrollRef.current = null;
+                      setTocJumpActive(false);
+                    },
+                  });
+                };
+
+                if (useVirtual) {
+                  const targetVirtualTocItem = virtualTocItems[tocIndex];
+                  const blockIndex = targetVirtualTocItem?.blockIndex;
+                  const headingId = targetVirtualTocItem?.id;
+                  if (blockIndex === undefined || !headingId) return;
+
+                  startJump({
+                    getTarget: (scrollEl) => {
+                      const heading = findHeadingElement(scrollEl, headingId);
+                      if (heading) {
+                        return {
+                          scrollTop: measureHeadingScrollTop(
+                            scrollEl,
+                            heading,
+                            scrollOffset,
                           ),
-                      });
-                    }
-                  } else {
-                    const tocItems = useFileStore.getState().tocItems;
-                    const targetItem = tocItems[tocIndex];
-                    if (targetItem?.id) {
-                      const el = scrollContainerRef.current?.querySelector(
-                        `#${CSS.escape(targetItem.id)}`,
-                      );
-                      if (el) {
-                        const container = scrollContainerRef.current;
-                        if (!container) return;
-                        const containerRect = container.getBoundingClientRect();
-                        const targetRect = el.getBoundingClientRect();
-                        const offset =
-                          targetRect.top -
-                          containerRect.top +
-                          container.scrollTop;
-                        container.scrollTo({
-                          top: offset - SCROLL_OFFSET,
-                          behavior: "smooth",
-                        });
-                        // schedule correction
-                        const headingId = targetItem.id;
-                        const isLayoutStable =
-                          Date.now() - docOpenTimeRef.current > 1500;
-                        cancelCorrectionRef.current = scheduleScrollCorrection({
-                          container,
-                          headingId,
-                          scrollOffset: SCROLL_OFFSET,
-                          delays: isLayoutStable ? [200, 500] : [200, 500, 1100],
-                        });
+                          exact: true,
+                        };
                       }
-                    }
-                  }
-                }}
+                      const blockOffset =
+                        virtualMarkdownRef.current?.getBlockScrollOffset(
+                          blockIndex,
+                        );
+                      if (blockOffset == null) return null;
+                      return {
+                        scrollTop: blockOffset - scrollOffset,
+                        exact: false,
+                      };
+                    },
+                  });
+                } else {
+                  const tocItems = useFileStore.getState().tocItems;
+                  const targetItem = tocItems[tocIndex];
+                  if (!targetItem?.id) return;
+                  const headingId = targetItem.id;
+                  if (!findHeadingElement(container, headingId)) return;
+
+                  startJump({
+                    getTarget: (scrollEl) => {
+                      const heading = findHeadingElement(scrollEl, headingId);
+                      if (!heading) return null;
+                      return {
+                        scrollTop: measureHeadingScrollTop(
+                          scrollEl,
+                          heading,
+                          scrollOffset,
+                        ),
+                        exact: true,
+                      };
+                    },
+                  });
+                }
+              }}
             />
           </TOCErrorBoundary>
         )}

@@ -6,6 +6,10 @@ import { useReaderStore } from "@/stores/readerStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { MERMAID_HOVER_CSS } from "./mermaidHoverCss";
 import { injectSvgStyle } from "./mermaidInjectStyle";
+import {
+  isTocJumpActive,
+  onTocJumpActiveChange,
+} from "@/utils/tocJumpActivity";
 
 /**
  * Mermaid 渲染结果缓存（内存级别，页面刷新失效）。
@@ -98,6 +102,8 @@ async function ensureMindmapLrLayout(mermaid: any): Promise<void> {
 
 const runNextTask = async () => {
   if (isRendering || mermaidRenderQueue.length === 0) return;
+  // TOC 跳转期间暂停图表渲染，避免主线程长任务与高度变化破坏滚动轨迹
+  if (isTocJumpActive()) return;
   isRendering = true;
   const task = mermaidRenderQueue.shift()!;
   try {
@@ -112,6 +118,10 @@ const enqueueMermaidRender = (task: Task) => {
   mermaidRenderQueue.push(task);
   runNextTask();
 };
+
+onTocJumpActiveChange((active) => {
+  if (!active) runNextTask();
+});
 
 export function renderMermaidForExport(chart: string): Promise<string> {
   return new Promise<string>((resolve) => {
@@ -1625,18 +1635,41 @@ const MermaidDiagram: React.FC<MermaidDiagramProps> = memo(
       const el = containerRef.current;
       if (!el) return;
 
+      let pendingWhileJumping = false;
+      const isWithinLazyMargin = () => {
+        const rect = el.getBoundingClientRect();
+        const viewportHeight =
+          window.innerHeight || document.documentElement.clientHeight;
+        return rect.bottom > -200 && rect.top < viewportHeight + 200;
+      };
+
       const observer = new IntersectionObserver(
         ([entry]) => {
-          if (entry.isIntersecting) {
-            setIsVisible(true);
-            observer.disconnect();
+          if (!entry.isIntersecting) return;
+          if (isTocJumpActive()) {
+            pendingWhileJumping = true;
+            return;
           }
+          setIsVisible(true);
+          observer.disconnect();
         },
         { rootMargin: "200px 0px" },
       );
 
+      const unsubscribeJump = onTocJumpActiveChange((active) => {
+        if (active || !pendingWhileJumping) return;
+        pendingWhileJumping = false;
+        if (isWithinLazyMargin()) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
+      });
+
       observer.observe(el);
-      return () => observer.disconnect();
+      return () => {
+        unsubscribeJump();
+        observer.disconnect();
+      };
     }, [exportMode]);
 
     // 主题切换防御性兜底：resolvedTheme 变化时清空渲染缓存，确保所有图表用新主题

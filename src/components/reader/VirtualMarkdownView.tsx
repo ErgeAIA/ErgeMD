@@ -25,7 +25,8 @@ import { useTranslation } from "react-i18next";
 // ── 公开接口 ──────────────────────────────────────────
 
 export interface VirtualMarkdownViewHandle {
-  scrollToBlockIndex(index: number): void;
+  /** 返回目标 block 起始位置在滚动容器内容坐标系下的当前估计值（包含虚拟列表父容器偏移） */
+  getBlockScrollOffset(index: number): number | null;
 }
 
 interface VirtualMarkdownViewProps {
@@ -360,18 +361,27 @@ const VirtualMarkdownView = React.forwardRef<
       parseNextChunk,
     ]);
 
-    // ── 暴露 scrollToBlockIndex ──
+    // ── 暴露目标 block 的实时偏移，供 TOC 跳转控制器读取 ──
     useImperativeHandle(
       ref,
       () => ({
-        scrollToBlockIndex(index: number) {
-          virtualizer.scrollToIndex(index, {
-            align: "start",
-            behavior: "smooth",
-          });
+        getBlockScrollOffset(index: number) {
+          const offsetInfo = virtualizer.getOffsetForIndex(index, "start");
+          if (!offsetInfo) return null;
+
+          const container = scrollContainerRef.current;
+          const parent = parentRef.current;
+          let parentOffset = 0;
+          if (container && parent) {
+            const containerRect = container.getBoundingClientRect();
+            const parentRect = parent.getBoundingClientRect();
+            parentOffset =
+              parentRect.top - containerRect.top + container.scrollTop;
+          }
+          return offsetInfo[0] + parentOffset;
         },
       }),
-      [virtualizer],
+      [virtualizer, scrollContainerRef],
     );
 
     // ── 分页模式：按行号惰性解析并滚动（Rust 搜索跳转使用） ──

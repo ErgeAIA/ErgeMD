@@ -37,6 +37,7 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
       lineFadeRate,
       minLineOpacity,
       inactiveOpacity,
+      scrollOffset,
     } = tocConfig;
 
     const storeTocItems = useFileStore((s) => s.tocItems);
@@ -95,10 +96,13 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
       if (!scrollEl) return;
 
       const map = new Map<string, number>();
+      const containerRect = scrollEl.getBoundingClientRect();
       const elements = scrollEl.querySelectorAll<HTMLElement>("[data-toc-id]");
       elements.forEach((el) => {
         const id = el.getAttribute("data-toc-id");
-        if (id) map.set(id, el.offsetTop);
+        if (!id) return;
+        const rect = el.getBoundingClientRect();
+        map.set(id, rect.top - containerRect.top + scrollEl.scrollTop);
       });
       headingPositionsRef.current = map;
     }, [scrollContainerRef]);
@@ -147,15 +151,18 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
         const scrollTop = scrollEl.scrollTop;
         const positions = headingPositionsRef.current;
 
-        // 非虚拟模式：如果有 DOM 位置缓存，用精确匹配
+        // 非虚拟模式：如果有 DOM 位置缓存，用精确匹配。
+        // 跳转落点会让标题停在视口顶部 scrollOffset 处，判断线需要加上 scrollOffset，
+        // 否则会高亮到上一章节。
         if (positions.size > 0) {
+          const activeLine = scrollTop + scrollOffset + 16;
           let bestIdx = 0;
           let bestTop = -1;
           for (let i = 0; i < tocItems.length; i++) {
             const id = tocItems[i].id;
             if (!id) continue;
             const top = positions.get(id);
-            if (top !== undefined && top <= scrollTop && top > bestTop) {
+            if (top !== undefined && top <= activeLine && top > bestTop) {
               bestTop = top;
               bestIdx = i;
             }
@@ -170,7 +177,7 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
         const scrollPercent = Math.min(1, Math.max(0, scrollTop / (sh - ch)));
         return Math.round(scrollPercent * (tocItems.length - 1));
       },
-      [tocItems],
+      [tocItems, scrollOffset],
     );
 
     // TOC 列表滚动容器 ref
