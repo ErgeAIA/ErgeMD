@@ -24,11 +24,12 @@ A desktop application focused on Markdown reading, with the core philosophy: **u
 
 ## Core Features
 
-- **Markdown Rendering**: GFM, Math formulas (KaTeX), Code highlighting, Mermaid diagrams, Task lists
-- **Reading Experience**: Virtual scrolling, Progress tracking, 14 themes, Auto-generated floating TOC
+- **Markdown Rendering**: GFM, Math formulas (KaTeX), Code highlighting, Mermaid/PlantUML diagrams, Task lists
+- **Reading Experience**: Virtual scrolling, Progress tracking, 14 themes, Auto-generated floating TOC, optional line numbers
+- **In-place Lightweight Editing**: Double-click a paragraph, code block, or diagram to edit in a source editor with line numbers and syntax highlighting; saving writes the Markdown back to disk and refreshes the view
 - **Obsidian Syntax Compatibility**: Callout, Wiki links, Embedded references, Highlight markers, Comment hiding, Block IDs, and other Obsidian-specific syntax
 - **Workspace Management**: Multi-tab, File tree, Bookmarks; Quick open file location
-- **Export**: HTML, DOCX, PDF export; Mermaid diagrams save as SVG
+- **Export**: HTML, DOCX, PDF export; Mermaid/PlantUML diagrams save as SVG
 - **Lightweight & Efficient**: Rust backend + React frontend, native desktop experience
 
 ## Quick Start
@@ -39,7 +40,7 @@ A desktop application focused on Markdown reading, with the core philosophy: **u
 
 ## Download
 
-Latest version **v0.8.0**:
+Latest version **v0.8.0**: faster opening, scrolling, search and editing for large documents, an in-place source editor with optional reading-mode line numbers, and real save-to-disk for code block, link and image edits. See [CHANGELOG](./CHANGELOG.en.md).
 
 | Type | Download Link |
 |------|---------------|
