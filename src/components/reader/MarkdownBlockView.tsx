@@ -615,6 +615,10 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
           const child = React.Children.toArray(children)[0] as
             | React.ReactElement
             | undefined;
+          // CodeBlock 自带容器与 <pre>，避免产生非法的 pre > div > pre 嵌套
+          if (child && child.type === CodeBlock) {
+            return <>{children}</>;
+          }
           if (
             child &&
             child.props &&
