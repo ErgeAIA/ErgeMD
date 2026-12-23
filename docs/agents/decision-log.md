@@ -26,7 +26,7 @@ description: >
 - **分隔线根因与决策**：原实现用 `width="100%" height="2" viewBox="0 0 100 2" preserveAspectRatio="none"` 的透镜形 SVG 路径（`M0,1 Q50,0 100,1 Q50,2 0,1 Z`）填充 `linearGradient`。路径在 2px 高度内厚度只有 0–1px，且横向被拉伸 7 倍；Skia 在极薄路径下把覆盖率量化为左/中/右约 0.25/0.5/0.25 的三段，填充色随之呈现三段色块。决策：删除 SVG 透镜路径与 `useId` 渐变 id，`thematicBreak` 与 ReactMarkdown `hr()` 统一输出 `<hr>` + CSS 线性渐变 `linear-gradient(to right, var(--accent-cyan), var(--accent-purple))`，高度 1px、上下 margin 2em；同时更新 `.markdown-body hr` 规则，内联样式保证导出 HTML/PDF 同样连续。
 - **行号决策**：
   - [ReadingSettings](file:///d:/Workspace/Code/ErgeMD/src/types/index.ts) 新增 `showLineNumbers: boolean`，默认 `false`；[settingsStore.ts](file:///d:/Workspace/Code/ErgeMD/src/stores/settingsStore.ts) 提供默认值，旧配置自动补齐。
-  - [ReadingOptions.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/panels/ReadingOptions.tsx) 在“固定目录”下方增加“显示行号”复选框；中英 i18n 增加 `settings.showLineNumbers`。
+  - [ReadingOptions.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/panels/ReadingOptions.tsx) 在“固定目录”下方增加“显示行号”选项；中英 i18n 增加 `settings.showLineNumbers`。两项设置统一使用 `ToggleSwitch`（`button role="switch"`，整行可点击切换，`aria-checked` 同步状态），替代原生勾选框。
   - [MarkdownView.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/MarkdownView.tsx) 与 [VirtualMarkdownView.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/VirtualMarkdownView.tsx) 在开启且非导出模式时，为非 `blank` 块渲染绝对定位的 `.markdown-line-number`（`block.startLine + 1`，真实源码行号，跳过空行）；[markdown.css](file:///d:/Workspace/Code/ErgeMD/src/styles/markdown.css) 定义行号栏样式（等宽、右对齐、`tabular-nums`、不可选中、位于内容左内边距内，不改变正文宽度和虚拟行测量）。
   - 编辑态 [SourceEditor.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/SourceEditor.tsx) 行号保持常显，不受设置影响；导出模式不输出行号。
 - **验证**（release 构建）：

@@ -65,6 +65,73 @@ interface FontCategory {
   fonts: SystemFont[];
 }
 
+interface ToggleSwitchProps {
+  id: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+}
+
+const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
+  id,
+  checked,
+  onChange,
+  label,
+}) => (
+  <button
+    type="button"
+    id={id}
+    role="switch"
+    aria-checked={checked}
+    onClick={() => onChange(!checked)}
+    style={{
+      display: "flex",
+      alignItems: "center",
+      gap: "10px",
+      padding: 0,
+      border: "none",
+      background: "transparent",
+      cursor: "pointer",
+      color: "var(--text-secondary)",
+      fontSize: "13px",
+      textAlign: "left",
+    }}
+  >
+    <span
+      aria-hidden="true"
+      style={{
+        position: "relative",
+        display: "inline-flex",
+        alignItems: "center",
+        width: "36px",
+        height: "20px",
+        padding: "2px",
+        boxSizing: "border-box",
+        borderRadius: "10px",
+        background: checked ? "var(--accent-cyan)" : "var(--bg-code)",
+        border: checked
+          ? "1px solid var(--accent-cyan)"
+          : "1px solid var(--divider)",
+        transition: "background 0.18s ease, border-color 0.18s ease",
+        flexShrink: 0,
+      }}
+    >
+      <span
+        style={{
+          display: "block",
+          width: "14px",
+          height: "14px",
+          borderRadius: "50%",
+          background: checked ? "var(--bg-page)" : "var(--text-muted)",
+          transform: checked ? "translateX(16px)" : "translateX(0)",
+          transition: "transform 0.18s ease, background 0.18s ease",
+        }}
+      />
+    </span>
+    <span>{label}</span>
+  </button>
+);
+
 interface ReadingOptionsProps {
   onShowAbout?: () => void;
 }
@@ -272,44 +339,22 @@ const ReadingOptions: React.FC<ReadingOptionsProps> = memo(
         </div>
 
         {/* 固定目录 */}
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <input
-            id="reading-pin-toc"
-            type="checkbox"
-            checked={readingSettings.pinToc}
-            onChange={(e) => updateReadingSettings({ pinToc: e.target.checked })}
-            className="cursor-pointer"
-            style={{ width: "16px", height: "16px", accentColor: "var(--accent-cyan)" }}
-          />
-          <label
-            htmlFor="reading-pin-toc"
-            className="cursor-pointer"
-            style={{ ...labelStyle, marginBottom: 0 }}
-          >
-            {t("settings.pinToc")}
-          </label>
-        </div>
+        <ToggleSwitch
+          id="reading-pin-toc"
+          checked={readingSettings.pinToc}
+          onChange={(checked) => updateReadingSettings({ pinToc: checked })}
+          label={t("settings.pinToc")}
+        />
 
         {/* 显示行号 */}
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <input
-            id="reading-show-line-numbers"
-            type="checkbox"
-            checked={readingSettings.showLineNumbers}
-            onChange={(e) =>
-              updateReadingSettings({ showLineNumbers: e.target.checked })
-            }
-            className="cursor-pointer"
-            style={{ width: "16px", height: "16px", accentColor: "var(--accent-cyan)" }}
-          />
-          <label
-            htmlFor="reading-show-line-numbers"
-            className="cursor-pointer"
-            style={{ ...labelStyle, marginBottom: 0 }}
-          >
-            {t("settings.showLineNumbers")}
-          </label>
-        </div>
+        <ToggleSwitch
+          id="reading-show-line-numbers"
+          checked={readingSettings.showLineNumbers}
+          onChange={(checked) =>
+            updateReadingSettings({ showLineNumbers: checked })
+          }
+          label={t("settings.showLineNumbers")}
+        />
 
         {/* 字号 */}
         <div>
