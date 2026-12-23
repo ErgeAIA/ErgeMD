@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../hooks/useTheme";
 import SVGPreview from "./SVGPreview";
@@ -389,41 +390,55 @@ const PlantUMLDiagram: React.FC<PlantUMLDiagramProps> = memo(
           )}
         </div>
 
-        {showPreview && svgHtml && (
-          <SVGPreview
-            svgHtml={svgHtml}
-            onClose={() => setShowPreview(false)}
-          />
-        )}
+        {showPreview &&
+          svgHtml &&
+          createPortal(
+            <SVGPreview
+              svgHtml={svgHtml}
+              onClose={() => setShowPreview(false)}
+            />,
+            document.body,
+          )}
 
-        {showContextMenu && (
-          <div
-            ref={contextMenuRef}
-            className="fixed bg-bg-secondary border border-divider rounded-lg shadow-lg py-1 z-50 min-w-32"
-            style={{ left: contextMenuPos.x, top: contextMenuPos.y }}
-          >
-            <button
-              className="w-full px-4 py-2 text-left text-sm text-text-primary hover:bg-hover-bg-subtle transition-colors"
-              onClick={() => {
-                setShowPreview(true);
-                setShowContextMenu(false);
+        {showContextMenu &&
+          createPortal(
+            <div
+              ref={contextMenuRef}
+              className="fixed bg-bg-secondary border border-divider rounded-lg shadow-lg py-1 z-50 min-w-32"
+              style={{
+                left: Math.min(
+                  contextMenuPos.x,
+                  Math.max(8, window.innerWidth - 152),
+                ),
+                top: Math.min(
+                  contextMenuPos.y,
+                  Math.max(8, window.innerHeight - 88),
+                ),
               }}
             >
-              {t("common.preview")}
-            </button>
-            {onEdit && (
               <button
                 className="w-full px-4 py-2 text-left text-sm text-text-primary hover:bg-hover-bg-subtle transition-colors"
                 onClick={() => {
-                  onEdit();
+                  setShowPreview(true);
                   setShowContextMenu(false);
                 }}
               >
-                {t("common.edit")}
+                {t("common.preview")}
               </button>
-            )}
-          </div>
-        )}
+              {onEdit && (
+                <button
+                  className="w-full px-4 py-2 text-left text-sm text-text-primary hover:bg-hover-bg-subtle transition-colors"
+                  onClick={() => {
+                    onEdit();
+                    setShowContextMenu(false);
+                  }}
+                >
+                  {t("common.edit")}
+                </button>
+              )}
+            </div>,
+            document.body,
+          )}
       </div>
     );
   },

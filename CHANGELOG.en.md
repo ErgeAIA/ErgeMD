@@ -16,12 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Faster, lighter search**: the first page of matches and total count return in one request, remaining matches load on demand while scrolling; Rust accelerates ASCII case-insensitive scanning, large-document search debounce is tighter, and stale deep-line jumps are cancelled / merged
 - **Large heading lists no longer slow down reading**: the floating TOC is virtualized to render only visible items; a 10,000-line document enters the virtual view on the first frame, auto profile subscriptions are unified, the TOC is ready in about 1.1 seconds, and scrolling no longer triggers whole-view re-renders
 - **Lower-memory export with a size guard**: export mode skips the `data-raw` encoded copy of ordinary blocks; whole-document HTML / PDF (including grayscale) / DOCX exports are limited to 15,000 lines and abort with a notice above that, avoiding memory spikes or crashes on huge documents
+- **Lightweight editing now uses an in-place source editor**: Markdown blocks, code blocks, and Mermaid / PlantUML editing share a monospace source editor with real document line numbers, syntax highlighting (including dedicated Mermaid / PlantUML coloring), active-line indication, and horizontal scrolling instead of bare textareas and fixed overlays
 - **Shared compilation cache is opt-in**: sccache is off by default and only enabled with `ERGEMD_USE_SCCACHE=1`, avoiding intermittent local compilation failures during development
 
 ### Fixed
 
 - **Smooth floating-TOC jumps to the target heading**: a single scroll controller now reads the live target each frame and follows a continuous decelerating trajectory that converges without overshoot; Mermaid / PlantUML rendering pauses during the jump, removing end-of-scroll stutter, back-and-forth aiming and hard snaps; small-document TOC highlighting no longer lags one section behind
 - **10,000-line document opening stutter, slow TOC generation and scroll reset**: fixed mismatched auto-profile configuration between the app shell and reading area, and scroll position being reset when scrolling switched render modes; virtual mode no longer updates state every frame, and the TOC highlights by rendered blocks and appears on the first frame
+- **Misplaced chart context menu in virtual lists**: Mermaid / PlantUML "Edit diagram" menus and SVG previews now portal to the top level with viewport coordinates, so the virtual row's `transform` no longer drags `position: fixed` menus to the bottom-right
 
 ## [0.7.3] - 2026-12-08
 

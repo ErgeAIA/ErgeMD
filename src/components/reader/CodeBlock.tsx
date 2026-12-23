@@ -9,6 +9,7 @@ import {
   highlightCodeSyncIfCached,
 } from "@/utils/highlightLoader";
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
+import SourceEditor from "./SourceEditor";
 
 interface CodeBlockProps {
   language: string;
@@ -109,6 +110,14 @@ const CodeBlock: React.FC<CodeBlockProps> = memo(({ language, code }) => {
       });
     }
   }, [code]);
+
+  const handleSaveEdit = useCallback(() => {
+    setIsEditing(false);
+    useReaderStore.getState().addToast({
+      type: "success",
+      message: "代码已更新（仅当前会话）",
+    });
+  }, []);
 
   const handleContextMenu = useCallback(
     (e: React.MouseEvent) => {
@@ -219,20 +228,17 @@ const CodeBlock: React.FC<CodeBlockProps> = memo(({ language, code }) => {
 
         {/* 代码内容 / 编辑模式 */}
         {isEditing ? (
-          <div className="px-4 pt-4 pb-4">
-            <textarea
+          <div className="px-3 py-3">
+            <SourceEditor
               value={editCode}
-              onChange={(e) => setEditCode(e.target.value)}
-              className="w-full bg-transparent border-none outline-none resize-y text-sm"
-              style={{
-                fontFamily: "var(--font-mono)",
-                lineHeight: 1.6,
-                color: "var(--text-primary)",
-                minHeight: "200px",
-                caretColor: "var(--accent-cyan)",
-              }}
+              onChange={setEditCode}
+              language={language || "plaintext"}
+              minHeight={160}
+              maxHeight={420}
               autoFocus
-              spellCheck={false}
+              ariaLabel="Code editor"
+              onSave={handleSaveEdit}
+              onCancel={() => setIsEditing(false)}
             />
             <div className="flex justify-end gap-3 mt-2">
               <button
@@ -246,13 +252,7 @@ const CodeBlock: React.FC<CodeBlockProps> = memo(({ language, code }) => {
                 取消
               </button>
               <button
-                onClick={() => {
-                  setIsEditing(false);
-                  useReaderStore.getState().addToast({
-                    type: "success",
-                    message: "代码已更新（仅当前会话）",
-                  });
-                }}
+                onClick={handleSaveEdit}
                 className="px-3 py-1.5 text-sm rounded border-none cursor-pointer"
                 style={{
                   background: "var(--accent-cyan)",

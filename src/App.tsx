@@ -1199,6 +1199,7 @@ function App() {
       {editState.isEditing && editState.editingElement && (
         <QuickEdit
           text={editState.editText}
+          originalText={editState.originalText}
           targetElement={editState.editingElement}
           onSave={saveEdit}
           onCancel={cancelEdit}

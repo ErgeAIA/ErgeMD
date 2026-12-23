@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../hooks/useTheme";
 import SVGPreview from "./SVGPreview";
@@ -3444,48 +3445,59 @@ const MermaidDiagram: React.FC<MermaidDiagramProps> = memo(
           onContextMenu={handleContextMenu}
           data-hint={t("chart.clickToZoom")}
         />
-        {showPreview && (
-          <SVGPreview
-            svgHtml={svgHtml}
-            skipSanitize
-            onClose={() => setShowPreview(false)}
-          />
-        )}
-        {showContextMenu && onEdit && (
-          <div
-            ref={contextMenuRef}
-            className="fixed z-[60] flex flex-col min-w-[140px] py-2 rounded-lg shadow-xl"
-            style={{
-              left: contextMenuPos.x,
-              top: contextMenuPos.y,
-              background: "var(--bg-secondary)",
-              border: "1px solid var(--divider)",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              onClick={() => {
-                setShowContextMenu(false);
-                onEdit();
-              }}
-              className="text-left text-sm border-none cursor-pointer rounded"
+        {showPreview &&
+          createPortal(
+            <SVGPreview
+              svgHtml={svgHtml}
+              skipSanitize
+              onClose={() => setShowPreview(false)}
+            />,
+            document.body,
+          )}
+        {showContextMenu &&
+          onEdit &&
+          createPortal(
+            <div
+              ref={contextMenuRef}
+              className="fixed z-[60] flex flex-col min-w-[140px] py-2 rounded-lg shadow-xl"
               style={{
-                background: "transparent",
-                color: "var(--text-primary)",
-                padding: "10px 16px",
-                transition: "background 0.15s",
+                left: Math.min(
+                  contextMenuPos.x,
+                  Math.max(8, window.innerWidth - 168),
+                ),
+                top: Math.min(
+                  contextMenuPos.y,
+                  Math.max(8, window.innerHeight - 72),
+                ),
+                background: "var(--bg-secondary)",
+                border: "1px solid var(--divider)",
               }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = "var(--hover-bg-medium)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = "transparent";
-              }}
+              onClick={(e) => e.stopPropagation()}
             >
-              编辑图表
-            </button>
-          </div>
-        )}
+              <button
+                onClick={() => {
+                  setShowContextMenu(false);
+                  onEdit();
+                }}
+                className="text-left text-sm border-none cursor-pointer rounded"
+                style={{
+                  background: "transparent",
+                  color: "var(--text-primary)",
+                  padding: "10px 16px",
+                  transition: "background 0.15s",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = "var(--hover-bg-medium)";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = "transparent";
+                }}
+              >
+                编辑图表
+              </button>
+            </div>,
+            document.body,
+          )}
       </>
     );
   },

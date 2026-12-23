@@ -7,6 +7,7 @@ import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { encodeBlockDataRaw, replaceLinesByRange } from "@/utils/quickEditLines";
 import MermaidDiagram from "./MermaidDiagram";
+import SourceEditor from "./SourceEditor";
 
 interface LazyMermaidBlockProps {
   code: string;
@@ -147,6 +148,8 @@ const LazyMermaidBlock: React.FC<LazyMermaidBlockProps> = memo(
     useEffect(() => {
       if (!isEditing || showWarning) return;
       const onKey = (e: KeyboardEvent) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest("textarea")) return;
         if (e.key === "Escape") {
           e.stopPropagation();
           cleanup();
@@ -225,58 +228,52 @@ const LazyMermaidBlock: React.FC<LazyMermaidBlockProps> = memo(
               background: "var(--bg-code, #16162A)",
               border: "1px solid var(--code-border)",
               borderRadius: 8,
-              maxHeight: "min(80vh, 900px)",
-              overflow: "hidden",
+              maxHeight: "min(86vh, 960px)",
+              overflow: "auto",
               display: "flex",
               flexDirection: "column",
             }}
           >
             <div
-              className="px-4 pt-4 pb-2"
-              style={{ overflow: "auto", flex: "1 1 auto" }}
-            >
-              <textarea
-                value={editCode}
-                onChange={(e) => setEditCode(e.target.value)}
-                className="w-full bg-transparent border-none outline-none resize-y text-sm"
-                style={{
-                  fontFamily: "var(--font-mono)",
-                  lineHeight: 1.6,
-                  color: "var(--text-primary)",
-                  minHeight: 200,
-                  maxHeight: "40vh",
-                  caretColor: "var(--accent-cyan)",
-                }}
-                autoFocus
-                spellCheck={false}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.stopPropagation();
-                    cleanup();
-                  } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    handleSave();
-                  }
-                }}
-              />
-            </div>
-            <div
-              className="flex justify-center items-center gap-3 py-2"
+              className="flex items-center gap-3 px-4 py-2"
               style={{
-                borderTop: "1px solid var(--divider)",
                 borderBottom: "1px solid var(--divider)",
+                position: "sticky",
+                top: 0,
+                zIndex: 1,
+                background: "var(--bg-code, #16162A)",
               }}
             >
-              <div className="text-xs" style={{ color: "var(--text-muted)" }}>
+              <span
+                style={{
+                  padding: "2px 8px",
+                  borderRadius: 4,
+                  background: "var(--hover-bg-subtle)",
+                  color: "var(--accent-cyan)",
+                  fontSize: 11,
+                  fontWeight: 600,
+                }}
+              >
+                Mermaid
+              </span>
+              <span
+                className="text-xs"
+                style={{ color: "var(--text-muted)" }}
+              >
                 {hasUnsaved ? (
                   <span style={{ color: "var(--accent-amber, #f59e0b)" }}>
-                    ● 未保存
+                    ● {t("quickEdit.unsaved")}
                   </span>
                 ) : (
-                  "已同步"
+                  t("quickEdit.synced")
                 )}
-              </div>
+              </span>
+              <span
+                className="text-xs"
+                style={{ marginLeft: "auto", color: "var(--text-muted)" }}
+              >
+                Ctrl+Enter / Esc
+              </span>
               <button
                 onClick={handleCancel}
                 className="px-3 py-1.5 text-sm rounded border-none cursor-pointer"
@@ -285,7 +282,7 @@ const LazyMermaidBlock: React.FC<LazyMermaidBlockProps> = memo(
                   color: "var(--text-secondary)",
                 }}
               >
-                取消
+                {t("common.cancel")}
               </button>
               <button
                 onClick={handleSave}
@@ -295,21 +292,36 @@ const LazyMermaidBlock: React.FC<LazyMermaidBlockProps> = memo(
                   color: "var(--bg-page)",
                 }}
               >
-                保存
+                {t("common.save")}
               </button>
-              <div className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Ctrl+Enter / Esc
-              </div>
+            </div>
+            <div style={{ padding: "10px 12px" }}>
+              <SourceEditor
+                value={editCode}
+                onChange={setEditCode}
+                language="mermaid"
+                startLine={
+                  typeof startLine === "number" ? startLine + 2 : 1
+                }
+                minHeight={140}
+                maxHeight={380}
+                autoFocus
+                ariaLabel="Mermaid source editor"
+                onSave={handleSave}
+                onCancel={cleanup}
+              />
             </div>
             <div
-              className="px-4 pb-4 pt-2"
-              style={{ overflow: "auto", flex: "0 1 auto" }}
+              className="px-4 pb-4 pt-1"
+              style={{
+                borderTop: "1px solid var(--divider)",
+              }}
             >
               <div
-                className="text-xs mb-2"
+                className="text-xs my-2"
                 style={{ color: "var(--text-muted)" }}
               >
-                实时预览
+                {t("reader.preview")}
               </div>
               <MermaidDiagram chart={editCode} />
             </div>

@@ -19,6 +19,21 @@ description: >
 
 ---
 
+## DEC-060: 轻量编辑态改为原位源码编辑器 + 图表右键菜单 portal 定位
+
+- **日期**：2026-12-23
+- **背景**：用户对双击轻量编辑态不满意：编辑源码不清晰；虚拟列表下右键图表“编辑图表”菜单跑到右下角。参考 `D:\Workspace\Code\temp\Winc`（codegraph MCP）的 live preview：源码是唯一数据源，整篇直接排版渲染，非编辑块把 Markdown 语法折叠为渲染结果，光标进入叶子块时用 `reveal_with_defs` 原位展开源码并保留样式/行号，而不是替换成普通输入框。ErgeMD 保持双击入口，不引入新的编辑器依赖。
+- **决策**：
+  - 新增 [SourceEditor.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/SourceEditor.tsx)：透明 textarea 叠加高亮层 + 行号栏，统一等宽字体、固定行高、当前行行号高亮、横向滚动同步、Tab 缩进（两空格）、Ctrl+Enter 保存 / Esc 取消；支持 `startLine` 显示真实文档行号，按行数自适应高度并限制最大高度。
+  - [quickEditLines.ts](file:///d:/Workspace/Code/ErgeMD/src/utils/quickEditLines.ts) 的行号是 0-based：普通块编辑态传入 `startLine + 1`，Mermaid / PlantUML 围栏编辑态传入 `startLine + 2`。
+  - 新增 [sourceHighlight.ts](file:///d:/Workspace/Code/ErgeMD/src/utils/sourceHighlight.ts)：Markdown / 代码块复用现有懒加载 highlight.js；Mermaid 使用 `%%` 注释、关键字、箭头、数字着色，PlantUML 使用 `'` 行内注释、`@start/end`、`!` 指令、关键字、箭头、数字着色；所有片段先 HTML 转义。
+  - [QuickEdit.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/QuickEdit.tsx) 从可拖拽裸 textarea 浮层改为与目标块对齐的源码编辑器卡片（Markdown 徽标、真实行号区间、同步状态、保存/取消）；[LazyMermaidBlock.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/LazyMermaidBlock.tsx)、[LazyPlantUMLBlock.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/LazyPlantUMLBlock.tsx) 与 [CodeBlock.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/CodeBlock.tsx) 编辑态统一使用 SourceEditor，并把工具栏改为顶部标题栏 + 操作按钮。
+  - 图表右键菜单根因是虚拟行包装层带 `transform: translateY(...)`，成为内部 `position: fixed` 的包含块，`clientX/clientY` 被解释成相对行的坐标；[MermaidDiagram.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/MermaidDiagram.tsx) 与 [PlantUMLDiagram.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/PlantUMLDiagram.tsx) 的菜单和 `<SVGPreview>` 改用 `createPortal(..., document.body)`，并按视口边界夹取菜单坐标。
+- **验证**（release 构建，虚拟列表 2,200 段文档）：双击段落打开 QuickEdit，卡片与目标块左缘 388px / 顶部 172px / 宽 704px 对齐，行号栏 1 行（首行号 3 对应文档行号）、13px 等宽字体/22px 行高，Esc 可关闭；此前 10,000 行文档编辑态可见 7 个高亮 token。右键图表（虚拟行 `svgParentTransformed=true`），点击点 (740, 525)，菜单挂载于 `document.body`，`position: fixed`，实测 `rect.left=740 / top=525`，与鼠标点击点完全一致；点击“编辑图表”打开 Mermaid SourceEditor，显示 5 行、首行号 8、5 个 token（1 个关键字 token）。新增 4 条 `sourceHighlight` 单测，总计 **476** 条前端测试通过；`tsc`、`pnpm build`、Tauri release 无 bundle 构建通过。
+- **遗留**：不改 Winc 的单击进入编辑入口；ErgeMD 继续使用双击内容块 / 右键图表“编辑图表”。
+
+---
+
 ## DEC-059: v0.8.0 发版前准备——清理旧跳转脚本、定版与发布元数据
 
 - **日期**：2026-12-23

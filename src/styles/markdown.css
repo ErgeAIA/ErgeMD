@@ -237,6 +237,10 @@
   color: var(--text-primary);
 }
 
+.source-editor textarea::selection {
+  background: rgba(var(--accent-cyan-rgb), 0.25);
+}
+
 .hljs-keyword,
 .hljs-selector-tag {
   color: var(--code-keyword);
@@ -260,8 +264,40 @@
 
 .hljs-title,
 .hljs-title.function_,
-.hljs-function {
+.hljs-function,
+.hljs-section {
   color: var(--code-function);
+}
+
+.hljs-section {
+  font-weight: 600;
+}
+
+.hljs-bullet,
+.hljs-symbol {
+  color: var(--code-keyword);
+}
+
+.hljs-code,
+.hljs-quote {
+  color: var(--code-string);
+}
+
+.hljs-meta {
+  color: var(--code-comment);
+}
+
+.hljs-link {
+  color: var(--accent-cyan);
+  text-decoration: underline;
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 700;
 }
 
 .hljs-variable,
