@@ -682,14 +682,18 @@ const SearchBar: React.FC = memo(() => {
     scrollToMatch,
   ]);
 
-  // 输入变化时重新搜索（debounce）
+  // 输入变化时重新搜索（debounce）；分页大文档收紧防抖以保障首屏响应
+  const effectiveSearchDebounceMs =
+    scrollToLine && pagedVersion !== undefined
+      ? Math.min(interactionConfig.searchDebounceMs, 50)
+      : interactionConfig.searchDebounceMs;
   useEffect(() => {
     const timer = setTimeout(() => {
       performSearch(searchQuery);
-    }, interactionConfig.searchDebounceMs);
+    }, effectiveSearchDebounceMs);
 
     return () => clearTimeout(timer);
-  }, [searchQuery, performSearch]);
+  }, [searchQuery, performSearch, effectiveSearchDebounceMs]);
 
   // 键盘事件
   const handleKeyDown = useCallback(

@@ -277,6 +277,31 @@ fn search_is_case_insensitive_non_overlapping_and_paged() {
 }
 
 #[test]
+fn search_ascii_handles_word_boundaries_and_mixed_case() {
+    let temp = TempDoc::new("swar", "xxAbCdef 123ABCdef\nzzz section 30000\n");
+    let meta = temp.open();
+    let hits = temp
+        .store
+        .search_sync(meta.doc_id, "abcDEF", None, Some(10), None)
+        .unwrap();
+    assert_eq!(hits.matches.len(), 2);
+    assert_eq!(hits.total_matches, Some(2));
+    assert_eq!(hits.matches[0].line, 0);
+    assert_eq!(hits.matches[0].column, 2);
+    assert_eq!(hits.matches[1].line, 0);
+    assert_eq!(hits.matches[1].column, 12);
+
+    let numeric = temp
+        .store
+        .search_sync(meta.doc_id, "SECTION 30000", None, Some(10), None)
+        .unwrap();
+    assert_eq!(numeric.matches.len(), 1);
+    assert_eq!(numeric.total_matches, Some(1));
+    assert_eq!(numeric.matches[0].line, 1);
+    assert_eq!(numeric.matches[0].column, 4);
+}
+
+#[test]
 fn search_reverse_pages_from_tail_without_recounting() {
     let temp = TempDoc::new("reverse", "Alpha alpha ALPHA\nbeta\n中文中文\n");
     let meta = temp.open();

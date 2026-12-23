@@ -175,79 +175,155 @@ pub fn replace_lines_by_range(
     Some(out)
 }
 
-fn find_match_ci(haystack: &str, needle: &str, from: usize) -> Option<(usize, usize)> {
-    if needle.is_empty() || from >= haystack.len() {
-        return None;
+/// 一次搜索复用的查询匹配器：避免在逐命中循环里反复分配/计算小写查询。
+struct SearchMatcher<'a> {
+    needle: &'a str,
+    ascii_lower: Option<Vec<u8>>,
+    uncased: bool,
+    unicode_lower: Vec<char>,
+}
+
+impl<'a> SearchMatcher<'a> {
+    fn new(needle: &'a str) -> Self {
+        if needle.is_ascii() {
+            let ascii_lower = needle.bytes().map(|b| b.to_ascii_lowercase()).collect();
+            return Self {
+                needle,
+                ascii_lower: Some(ascii_lower),
+                uncased: false,
+                unicode_lower: Vec::new(),
+            };
+        }
+        // 无可变大小写字符（如 CJK/标点）：等价于精确子串查找，走标准库快速路径。
+        let uncased = needle.chars().all(|c| {
+            c.to_lowercase().eq(std::iter::once(c)) && c.to_uppercase().eq(std::iter::once(c))
+        });
+        let unicode_lower = if uncased {
+            Vec::new()
+        } else {
+            needle.chars().flat_map(|c| c.to_lowercase()).collect()
+        };
+        Self {
+            needle,
+            ascii_lower: None,
+            uncased,
+            unicode_lower,
+        }
     }
 
-    if needle.is_ascii() {
-        let hay = haystack.as_bytes();
-        let n = needle.as_bytes();
-        let mut i = from;
-        while i + n.len() <= hay.len() {
-            if hay[i].to_ascii_lowercase() == n[0].to_ascii_lowercase() {
+    fn find(&self, haystack: &str, from: usize) -> Option<(usize, usize)> {
+        if self.needle.is_empty() || from >= haystack.len() {
+            return None;
+        }
+        if let Some(lower) = self.ascii_lower.as_deref() {
+            return find_ascii_ci(haystack.as_bytes(), lower, from);
+        }
+        if self.uncased {
+            let idx = haystack[from..].find(self.needle)?;
+            let start = from + idx;
+            return Some((start, start + self.needle.len()));
+        }
+
+        // 其他非 ASCII 查询：按字符做 Unicode 小写匹配，保持原始字节偏移。
+        let needle_lower = &self.unicode_lower;
+        let mut pos = from;
+        while pos < haystack.len() {
+            let Some(first) = haystack[pos..].chars().next() else {
+                break;
+            };
+            let mut hchars = haystack[pos..].chars();
+            let mut n_idx = 0usize;
+            let mut consumed = 0usize;
+            let mut matched = false;
+            let mut mismatch = false;
+            while n_idx < needle_lower.len() {
+                let Some(ch) = hchars.next() else {
+                    break;
+                };
+                consumed += ch.len_utf8();
+                for lc in ch.to_lowercase() {
+                    if n_idx >= needle_lower.len() || lc != needle_lower[n_idx] {
+                        mismatch = true;
+                        break;
+                    }
+                    n_idx += 1;
+                }
+                if mismatch {
+                    break;
+                }
+                if n_idx == needle_lower.len() {
+                    matched = true;
+                    break;
+                }
+            }
+            if matched {
+                return Some((pos, pos + consumed));
+            }
+            pos += first.len_utf8();
+        }
+        None
+    }
+}
+
+#[inline]
+fn zero_byte_mask(x: u64) -> u64 {
+    const LO: u64 = 0x0101_0101_0101_0101;
+    const HI: u64 = 0x8080_8080_8080_8080;
+    x.wrapping_sub(LO) & !x & HI
+}
+
+/// ASCII 大小写不敏感子串查找：按 8 字节并行探测首字节（覆盖大小写），
+/// 命中候选后再逐字节校验，避免 100MB 级文档逐字节循环的高耗时。
+fn find_ascii_ci(hay: &[u8], needle_lower: &[u8], from: usize) -> Option<(usize, usize)> {
+    let nlen = needle_lower.len();
+    if nlen == 0 || from >= hay.len() || from + nlen > hay.len() {
+        return None;
+    }
+    let first_lower = needle_lower[0];
+    let first_upper = first_lower.to_ascii_uppercase();
+    let lower_word = (first_lower as u64) * 0x0101_0101_0101_0101;
+    let upper_word = (first_upper as u64) * 0x0101_0101_0101_0101;
+    let mut i = from;
+    while i + 8 <= hay.len() {
+        let word = u64::from_le_bytes(hay[i..i + 8].try_into().unwrap());
+        let mut mask = zero_byte_mask(word ^ lower_word);
+        if first_upper != first_lower {
+            mask |= zero_byte_mask(word ^ upper_word);
+        }
+        if mask != 0 {
+            let offset = (mask.trailing_zeros() / 8) as usize;
+            let candidate = i + offset;
+            if candidate + nlen <= hay.len() {
                 let mut ok = true;
-                for k in 1..n.len() {
-                    if hay[i + k].to_ascii_lowercase() != n[k].to_ascii_lowercase() {
+                for k in 1..nlen {
+                    if hay[candidate + k].to_ascii_lowercase() != needle_lower[k] {
                         ok = false;
                         break;
                     }
                 }
                 if ok {
-                    return Some((i, i + n.len()));
+                    return Some((candidate, candidate + nlen));
                 }
             }
-            i += 1;
+            i = candidate + 1;
+        } else {
+            i += 8;
         }
-        return None;
     }
-
-    // 无可变大小写字符（如 CJK/标点）：等价于精确子串查找，走标准库快速路径。
-    let uncased = needle.chars().all(|c| {
-        c.to_lowercase().eq(std::iter::once(c)) && c.to_uppercase().eq(std::iter::once(c))
-    });
-    if uncased {
-        let idx = haystack[from..].find(needle)?;
-        let start = from + idx;
-        return Some((start, start + needle.len()));
-    }
-
-    // 其他非 ASCII 查询：按字符做 Unicode 小写匹配，保持原始字节偏移。
-    let needle_lower: Vec<char> = needle.chars().flat_map(|c| c.to_lowercase()).collect();
-    let mut pos = from;
-    while pos < haystack.len() {
-        let Some(first) = haystack[pos..].chars().next() else {
-            break;
-        };
-        let mut hchars = haystack[pos..].chars();
-        let mut n_idx = 0usize;
-        let mut consumed = 0usize;
-        let mut matched = false;
-        let mut mismatch = false;
-        while n_idx < needle_lower.len() {
-            let Some(ch) = hchars.next() else {
-                break;
-            };
-            consumed += ch.len_utf8();
-            for lc in ch.to_lowercase() {
-                if n_idx >= needle_lower.len() || lc != needle_lower[n_idx] {
-                    mismatch = true;
+    while i + nlen <= hay.len() {
+        if hay[i].to_ascii_lowercase() == first_lower {
+            let mut ok = true;
+            for k in 1..nlen {
+                if hay[i + k].to_ascii_lowercase() != needle_lower[k] {
+                    ok = false;
                     break;
                 }
-                n_idx += 1;
             }
-            if mismatch {
-                break;
-            }
-            if n_idx == needle_lower.len() {
-                matched = true;
-                break;
+            if ok {
+                return Some((i, i + nlen));
             }
         }
-        if matched {
-            return Some((pos, pos + consumed));
-        }
-        pos += first.len_utf8();
+        i += 1;
     }
     None
 }
@@ -474,6 +550,7 @@ impl DocumentStore {
                 version: doc.version,
             });
         }
+        let matcher = SearchMatcher::new(query);
         let limit = limit.unwrap_or(MAX_PAGE_LINES).clamp(1, MAX_PAGE_LINES);
         let mut from = cursor.unwrap_or(0).min(doc.text.len());
         while from < doc.text.len() && !doc.text.is_char_boundary(from) {
@@ -483,7 +560,7 @@ impl DocumentStore {
         let mut matches: Vec<SearchHit> = Vec::new();
         let mut total = 0usize;
         let mut page_end_cursor: Option<usize> = None;
-        while let Some((start, end)) = find_match_ci(&doc.text, query, from) {
+        while let Some((start, end)) = matcher.find(&doc.text, from) {
             if end <= from {
                 break;
             }
@@ -567,11 +644,12 @@ impl DocumentStore {
             });
         }
 
+        let matcher = SearchMatcher::new(query);
         let slice = &doc.text[..end];
         let mut ring: VecDeque<(usize, SearchHit)> = VecDeque::with_capacity(limit);
         let mut dropped = false;
         let mut from = 0usize;
-        while let Some((start, match_end)) = find_match_ci(slice, query, from) {
+        while let Some((start, match_end)) = matcher.find(slice, from) {
             if match_end <= from {
                 break;
             }
