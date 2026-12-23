@@ -37,6 +37,13 @@ describe("markdownSourceEdit", () => {
     );
   });
 
+  it("preserves CRLF line endings when replacing fenced code", () => {
+    const raw = "```ts\r\nconst a = 1;\r\n```";
+    expect(
+      replaceFencedCodeInRaw(raw, "const a = 2;\nconsole.log(a);"),
+    ).toBe("```ts\r\nconst a = 2;\r\nconsole.log(a);\r\n```");
+  });
+
   it("keeps raw unchanged when no replaceable token exists", () => {
     expect(replaceLinkInRaw("plain text", "x", "y", "a", "b")).toBe(
       "plain text",

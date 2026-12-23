@@ -3,7 +3,7 @@ import React, { memo, useCallback, useEffect, useState } from "react";
 interface ImageEditModalProps {
   imageSrc: string;
   imageAlt: string;
-  onSave: (src: string, alt: string) => Promise<boolean> | boolean | void;
+  onSave: (src: string, alt: string) => Promise<boolean> | boolean;
   onCancel: () => void;
 }
 
@@ -29,7 +29,7 @@ const ImageEditModal: React.FC<ImageEditModalProps> = memo(
       setSaving(true);
       try {
         const result = await onSave(src, alt);
-        if (result === false) setSaving(false);
+        if (result !== true) setSaving(false);
       } catch {
         setSaving(false);
       }

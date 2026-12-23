@@ -41,8 +41,13 @@ export async function saveEditedBlockRaw({
       if (typeof startLine !== "number" || typeof endLine !== "number") {
         return "noMatch";
       }
-      await replaceSessionLines(currentFilePath, startLine, endLine, newRaw);
-      return "saved";
+      const meta = await replaceSessionLines(
+        currentFilePath,
+        startLine,
+        endLine,
+        newRaw,
+      );
+      return meta ? "saved" : "failed";
     }
 
     let newContent: string;

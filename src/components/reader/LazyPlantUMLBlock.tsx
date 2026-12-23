@@ -267,7 +267,7 @@ const LazyPlantUMLBlock: React.FC<LazyPlantUMLBlockProps> = memo(
                 {t("common.save")}
               </button>
             </div>
-            <div style={{ padding: "10px 12px" }}>
+            <div style={{ padding: "10px 12px", flexShrink: 0 }}>
               <SourceEditor
                 value={editCode}
                 onChange={setEditCode}
@@ -289,6 +289,7 @@ const LazyPlantUMLBlock: React.FC<LazyPlantUMLBlockProps> = memo(
                 borderTop: "1px solid var(--divider)",
                 maxWidth: "100%",
                 minWidth: 0,
+                flexShrink: 0,
                 overflowX: "auto",
               }}
             >

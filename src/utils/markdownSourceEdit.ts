@@ -3,7 +3,8 @@ function escapeRegExp(value: string): string {
 }
 
 export function replaceFencedCodeInRaw(raw: string, newCode: string): string {
-  const lines = raw.split("\n");
+  const eol = raw.includes("\r\n") ? "\r\n" : "\n";
+  const lines = raw.split(/\r?\n/);
   const openIndex = lines.findIndex((line) => /^\s*(```|~~~)/.test(line));
   if (openIndex === -1) return raw;
 
@@ -18,9 +19,9 @@ export function replaceFencedCodeInRaw(raw: string, newCode: string): string {
 
   return [
     ...lines.slice(0, openIndex + 1),
-    ...newCode.split("\n"),
+    ...newCode.replace(/\r\n/g, "\n").split("\n"),
     ...lines.slice(closeIndex),
-  ].join("\n");
+  ].join(eol);
 }
 
 export function replaceLinkInRaw(

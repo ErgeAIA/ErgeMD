@@ -3,7 +3,7 @@ import React, { memo, useCallback, useEffect, useState } from "react";
 interface LinkEditModalProps {
   linkText: string;
   linkHref: string;
-  onSave: (text: string, href: string) => Promise<boolean> | boolean | void;
+  onSave: (text: string, href: string) => Promise<boolean> | boolean;
   onCancel: () => void;
 }
 
@@ -29,7 +29,7 @@ const LinkEditModal: React.FC<LinkEditModalProps> = memo(
       setSaving(true);
       try {
         const result = await onSave(text, href);
-        if (result === false) setSaving(false);
+        if (result !== true) setSaving(false);
       } catch {
         setSaving(false);
       }

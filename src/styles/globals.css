@@ -318,6 +318,7 @@ html:not([data-theme]) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 8px;
   min-height: 44px;
   padding: 8px 12px;
@@ -340,7 +341,7 @@ html:not([data-theme]) {
   padding: 3px 8px;
   border-radius: 5px;
   background: var(--hover-bg-subtle);
-  color: var(--accent-cyan);
+  color: color-mix(in srgb, var(--accent-cyan) 55%, var(--text-primary));
   font-size: 12px;
   font-weight: 600;
   line-height: 1.2;
@@ -361,7 +362,7 @@ html:not([data-theme]) {
 }
 
 .editor-status-dirty {
-  color: color-mix(in srgb, var(--accent-yellow, #f59e0b) 65%, var(--text-primary));
+  color: color-mix(in srgb, var(--accent-yellow, #f59e0b) 55%, var(--text-primary));
   font-weight: 600;
 }
 
@@ -369,6 +370,7 @@ html:not([data-theme]) {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-shrink: 0;
   gap: 8px;
   padding: 10px 12px;
   border-top: 1px solid var(--divider);
@@ -442,6 +444,11 @@ html:not([data-theme]) {
 .editor-icon-btn:focus-visible {
   outline: 2px solid var(--accent-cyan);
   outline-offset: 2px;
+}
+
+.source-editor:focus-within {
+  border-color: var(--accent-cyan);
+  box-shadow: 0 0 0 1px var(--active-border);
 }
 
 .edit-dialog-overlay {
