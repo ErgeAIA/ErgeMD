@@ -20,6 +20,7 @@ import React, {
 } from "react";
 import MarkdownBlockView from "./MarkdownBlockView";
 import { useReaderStore, type LineScrollTarget } from "@/stores/readerStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { useTranslation } from "react-i18next";
 
 // ── 公开接口 ──────────────────────────────────────────
@@ -62,6 +63,9 @@ const VirtualMarkdownView = React.forwardRef<
     const { t } = useTranslation();
     const config = useActiveConfig();
     const exportMode = useReaderStore((s) => s.exportMode);
+    const showLineNumbers = useSettingsStore(
+      (s) => s.readingSettings.showLineNumbers,
+    );
 
     const paged = docId !== undefined;
     const isChunked = paged || totalLines >= config.performance.chunkedThreshold;
@@ -570,6 +574,11 @@ const VirtualMarkdownView = React.forwardRef<
                   transform: `translateY(${virtualItem.start}px)`,
                 }}
               >
+                {showLineNumbers && block.type !== "blank" && (
+                  <span className="markdown-line-number" aria-hidden="true">
+                    {block.startLine + 1}
+                  </span>
+                )}
                 <MarkdownBlockView
                   block={block}
                   referenceDefinitions={referenceDefinitions}

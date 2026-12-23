@@ -290,6 +290,27 @@ const ReadingOptions: React.FC<ReadingOptionsProps> = memo(
           </label>
         </div>
 
+        {/* 显示行号 */}
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <input
+            id="reading-show-line-numbers"
+            type="checkbox"
+            checked={readingSettings.showLineNumbers}
+            onChange={(e) =>
+              updateReadingSettings({ showLineNumbers: e.target.checked })
+            }
+            className="cursor-pointer"
+            style={{ width: "16px", height: "16px", accentColor: "var(--accent-cyan)" }}
+          />
+          <label
+            htmlFor="reading-show-line-numbers"
+            className="cursor-pointer"
+            style={{ ...labelStyle, marginBottom: 0 }}
+          >
+            {t("settings.showLineNumbers")}
+          </label>
+        </div>
+
         {/* 字号 */}
         <div>
           <label

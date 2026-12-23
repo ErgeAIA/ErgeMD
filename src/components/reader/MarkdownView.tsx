@@ -1,5 +1,6 @@
 import { useQuickEdit } from "@/hooks/useQuickEdit";
 import { useReaderStore } from "@/stores/readerStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 import type { MarkdownBlock } from "@/types/markdownBlock";
 import { parseMarkdownBlocks } from "@/utils/markdownBlocks";
 import React, { memo, useMemo } from "react";
@@ -13,6 +14,9 @@ const MarkdownView: React.FC<MarkdownViewProps> = ({ content }) => {
   const { startEdit } = useQuickEdit();
   const quickEditSignal = useReaderStore((s) => s.quickEditSignal);
   const exportMode = useReaderStore((s) => s.exportMode);
+  const showLineNumbers = useSettingsStore(
+    (s) => s.readingSettings.showLineNumbers,
+  );
 
   // 监听右键菜单"编辑此段落"信号
   React.useEffect(() => {
@@ -53,14 +57,30 @@ const MarkdownView: React.FC<MarkdownViewProps> = ({ content }) => {
         } as React.CSSProperties
       }
     >
-      {blocks.map((block: MarkdownBlock, index: number) => (
-        <MarkdownBlockView
-          key={index}
-          block={block}
-          referenceDefinitions={referenceDefinitions}
-          hideDataRaw={exportMode}
-        />
-      ))}
+      {blocks.map((block: MarkdownBlock, index: number) => {
+        const view = (
+          <MarkdownBlockView
+            block={block}
+            referenceDefinitions={referenceDefinitions}
+            hideDataRaw={exportMode}
+          />
+        );
+        if (
+          !showLineNumbers ||
+          exportMode ||
+          block.type === "blank"
+        ) {
+          return <React.Fragment key={index}>{view}</React.Fragment>;
+        }
+        return (
+          <div key={index} style={{ position: "relative" }}>
+            <span className="markdown-line-number" aria-hidden="true">
+              {block.startLine + 1}
+            </span>
+            {view}
+          </div>
+        );
+      })}
     </div>
   );
 };

@@ -58,6 +58,7 @@
     "mindmapLayoutTree": "Tree",
     "mindmapLayoutLogic": "Logic (horizontal)",
     "pinToc": "Pin TOC",
+    "showLineNumbers": "Show line numbers",
     "mindmapStyle": "Mindmap Style",
     "mindmapStyleBrand": "Brand Branch (accent fill)",
     "mindmapStyleDepth": "Depth Layers (per-level color)",

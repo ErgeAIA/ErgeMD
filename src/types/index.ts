@@ -80,6 +80,8 @@ export interface ReadingSettings {
   mindmapStyle: MindmapStyle;
   // 浮动章节目录固定（pin）：固定后移开鼠标不自动收起，全局偏好、对所有文档生效
   pinToc: boolean;
+  // 阅读态显示源码行号（按块起始行），编辑态始终显示行号不受此开关影响
+  showLineNumbers: boolean;
 }
 
 // ===== Toast 消息类型（Phase 4 Task 1） =====

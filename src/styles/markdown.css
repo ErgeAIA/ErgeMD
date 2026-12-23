@@ -189,11 +189,24 @@
 .markdown-body hr {
   border: none;
   height: 1px;
-  background: linear-gradient(to right,
-      transparent,
-      var(--accent-cyan, rgba(100, 200, 200, 0.3)),
-      transparent);
+  background: linear-gradient(to right, var(--accent-cyan), var(--accent-purple));
   margin: 2em 0;
+}
+
+.markdown-line-number {
+  position: absolute;
+  top: 0.15em;
+  left: -3.1em;
+  width: 2.6em;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 0.72em;
+  line-height: 1.4;
+  color: var(--text-muted);
+  opacity: 0.55;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  pointer-events: none;
 }
 
 /* ===== 图片 ===== */

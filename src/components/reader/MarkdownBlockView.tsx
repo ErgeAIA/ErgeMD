@@ -6,7 +6,6 @@ import React, {
   lazy,
   memo,
   useEffect,
-  useId,
   useMemo,
   useState,
 } from "react";
@@ -156,10 +155,16 @@ interface MarkdownBlockViewProps {
   hideDataRaw?: boolean;
 }
 
+const DIVIDER_STYLE: React.CSSProperties = {
+  border: "none",
+  height: "1px",
+  margin: "2em 0",
+  background:
+    "linear-gradient(to right, var(--accent-cyan), var(--accent-purple))",
+};
+
 const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
   ({ block, referenceDefinitions, hideDataRaw = false }) => {
-    // 每个块一个唯一渐变 id：同一文档多个分隔线时不再重复 DOM id
-    const hrGradientId = useId();
     const { startEdit } = useQuickEdit();
     const paragraphSpacing = useSettingsStore(
       (s) => s.readingSettings.paragraphSpacing,
@@ -317,21 +322,7 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
           style={{ margin: "2em 0" }}
           data-raw={rawDataAttr(block.raw, block.startLine, block.endLine)}
         >
-          <svg
-            width="100%"
-            height="2"
-            viewBox="0 0 100 2"
-            preserveAspectRatio="none"
-            style={{ display: "block" }}
-          >
-            <defs>
-              <linearGradient id={hrGradientId}>
-                <stop offset="0%" stopColor="var(--accent-cyan, #00FFFF)" />
-                <stop offset="100%" stopColor="var(--accent-purple, #BF00FF)" />
-              </linearGradient>
-            </defs>
-            <path d="M0,1 Q50,0 100,1 Q50,2 0,1 Z" fill={`url(#${hrGradientId})`} />
-          </svg>
+          <hr style={DIVIDER_STYLE} />
         </div>
       );
     }
@@ -623,31 +614,7 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
           return <pre {...rest}>{children}</pre>;
         },
         hr() {
-          return (
-            <div style={{ margin: "2em 0" }}>
-              <svg
-                width="100%"
-                height="2"
-                viewBox="0 0 100 2"
-                preserveAspectRatio="none"
-                style={{ display: "block" }}
-              >
-                <defs>
-                  <linearGradient id={hrGradientId}>
-                    <stop offset="0%" stopColor="var(--accent-cyan, #00FFFF)" />
-                    <stop
-                      offset="100%"
-                      stopColor="var(--accent-purple, #BF00FF)"
-                    />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M0,1 Q50,0 100,1 Q50,2 0,1 Z"
-                  fill={`url(#${hrGradientId})`}
-                />
-              </svg>
-            </div>
-          );
+          return <hr style={DIVIDER_STYLE} />;
         },
         strong(
           props: React.HTMLAttributes<HTMLElement> & {

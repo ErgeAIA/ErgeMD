@@ -19,6 +19,23 @@ description: >
 
 ---
 
+## DEC-061: 阅读态可选行号 + 分隔线恢复平滑渐变
+
+- **日期**：2026-12-23
+- **背景**：用户反馈两处：① Markdown 分隔线从连续渐变退化成三段色块；② 目前只有编辑态显示行号，希望设置中增加“显示行号”可选项，在阅读态也能看到行号（编辑态保持显示）。
+- **分隔线根因与决策**：原实现用 `width="100%" height="2" viewBox="0 0 100 2" preserveAspectRatio="none"` 的透镜形 SVG 路径（`M0,1 Q50,0 100,1 Q50,2 0,1 Z`）填充 `linearGradient`。路径在 2px 高度内厚度只有 0–1px，且横向被拉伸 7 倍；Skia 在极薄路径下把覆盖率量化为左/中/右约 0.25/0.5/0.25 的三段，填充色随之呈现三段色块。决策：删除 SVG 透镜路径与 `useId` 渐变 id，`thematicBreak` 与 ReactMarkdown `hr()` 统一输出 `<hr>` + CSS 线性渐变 `linear-gradient(to right, var(--accent-cyan), var(--accent-purple))`，高度 1px、上下 margin 2em；同时更新 `.markdown-body hr` 规则，内联样式保证导出 HTML/PDF 同样连续。
+- **行号决策**：
+  - [ReadingSettings](file:///d:/Workspace/Code/ErgeMD/src/types/index.ts) 新增 `showLineNumbers: boolean`，默认 `false`；[settingsStore.ts](file:///d:/Workspace/Code/ErgeMD/src/stores/settingsStore.ts) 提供默认值，旧配置自动补齐。
+  - [ReadingOptions.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/panels/ReadingOptions.tsx) 在“固定目录”下方增加“显示行号”复选框；中英 i18n 增加 `settings.showLineNumbers`。
+  - [MarkdownView.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/MarkdownView.tsx) 与 [VirtualMarkdownView.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/VirtualMarkdownView.tsx) 在开启且非导出模式时，为非 `blank` 块渲染绝对定位的 `.markdown-line-number`（`block.startLine + 1`，真实源码行号，跳过空行）；[markdown.css](file:///d:/Workspace/Code/ErgeMD/src/styles/markdown.css) 定义行号栏样式（等宽、右对齐、`tabular-nums`、不可选中、位于内容左内边距内，不改变正文宽度和虚拟行测量）。
+  - 编辑态 [SourceEditor.tsx](file:///d:/Workspace/Code/ErgeMD/src/components/reader/SourceEditor.tsx) 行号保持常显，不受设置影响；导出模式不输出行号。
+- **验证**（release 构建）：
+  - 分隔线：`hr-test.md` 暗色主题下 `.markdown-body hr` 计算背景为 `linear-gradient(to right, rgb(116, 128, 203), rgb(138, 118, 210))`；截图逐像素采样从 `(116,128,203)` 平滑变化到 `(137,119,210)`，三段突变消失。
+  - 行号：默认关闭时 `.markdown-line-number` 数量为 0；开启后普通模式 4 个非空块显示 `1, 3, 5, 7`（文档真实行号，跳过 2/4/6 空行），行号右缘距正文 6px、不改变内容左缘 388px；虚拟列表模式首屏渲染 20 个行号（`1,3,5,7,15,17,...`，正确跳过 8–14 行的 Mermaid 块与其后空行），与块顶部对齐。
+  - 门禁：`tsc`、`pnpm build`、Tauri release 无 bundle 构建通过；新增无测试文件，前端测试仍为 476 条；lint、文档契约与主题一致性门禁最终复核通过。
+
+---
+
 ## DEC-060: 轻量编辑态改为原位源码编辑器 + 图表右键菜单 portal 定位
 
 - **日期**：2026-12-23
