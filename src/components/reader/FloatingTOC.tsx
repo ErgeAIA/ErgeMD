@@ -13,6 +13,8 @@ interface FloatingTOCItem {
   id: string;
   text: string;
   level: number;
+  /** 虚拟列表模式下标题所在 block 的索引，用于精确计算当前高亮章节 */
+  blockIndex?: number;
 }
 
 interface FloatingTOCProps {
@@ -20,16 +22,10 @@ interface FloatingTOCProps {
   /** 外部注入的 TOC 列表（虚拟模式传解析器产出的 VirtualTocItem，保证展示与跳转同一份数据）；缺省用 store 的 tocItems */
   items?: readonly FloatingTOCItem[];
   onScrollToBlock: (blockIndex: number) => void;
-  onActiveTocChange?: (tocIndex: number) => void;
 }
 
 const FloatingTOC: React.FC<FloatingTOCProps> = memo(
-  ({
-    scrollContainerRef,
-    items,
-    onScrollToBlock,
-    onActiveTocChange,
-  }: FloatingTOCProps) => {
+  ({ scrollContainerRef, items, onScrollToBlock }: FloatingTOCProps) => {
     const { t } = useTranslation();
     const tocConfig = useTOCConfig();
     const {
@@ -89,6 +85,8 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
 
     // 用 DOM 标题元素的实际 offsetTop 位置做精确匹配（替代不可靠的百分比映射）
     const headingPositionsRef = useRef<Map<string, number>>(new Map());
+    // 避免同一高亮索引在连续滚动帧里反复触发 TOC 列表平滑滚动
+    const lastSyncedTocIndexRef = useRef(-1);
 
     // 缓存当前 DOM 中可见标题的位置；避免逐个 tocItems 做 querySelector
     // 在数万标题的大文档里产生 O(N) 次 DOM 查询。
@@ -97,9 +95,10 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
       if (!scrollEl) return;
 
       const map = new Map<string, number>();
-      const elements = scrollEl.querySelectorAll<HTMLElement>("[id]");
+      const elements = scrollEl.querySelectorAll<HTMLElement>("[data-toc-id]");
       elements.forEach((el) => {
-        if (el.id) map.set(el.id, el.offsetTop);
+        const id = el.getAttribute("data-toc-id");
+        if (id) map.set(id, el.offsetTop);
       });
       headingPositionsRef.current = map;
     }, [scrollContainerRef]);
@@ -110,10 +109,45 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
         if (tocItems.length === 0) return -1;
         if (tocItems.length === 1) return 0;
 
+        // 虚拟列表：用当前渲染窗口的 [data-index] 找到视口顶部所在 block，
+        // 再按 blockIndex 二分 TOC。标题节点在虚拟滚动中会反复卸载，不能用一次性 offsetTop 缓存。
+        if (tocItems[0]?.blockIndex !== undefined) {
+          const containerTop = scrollEl.getBoundingClientRect().top;
+          const renderedBlocks =
+            scrollEl.querySelectorAll<HTMLElement>("[data-index]");
+          let activeBlock = -1;
+          let firstRendered = Number.POSITIVE_INFINITY;
+          renderedBlocks.forEach((blockEl) => {
+            const blockIndex = Number(blockEl.getAttribute("data-index"));
+            if (!Number.isFinite(blockIndex)) return;
+            if (blockIndex < firstRendered) firstRendered = blockIndex;
+            const top = blockEl.getBoundingClientRect().top - containerTop;
+            if (top <= 80) activeBlock = Math.max(activeBlock, blockIndex);
+          });
+          if (activeBlock < 0) {
+            activeBlock = Number.isFinite(firstRendered) ? firstRendered : 0;
+          }
+
+          let low = 0;
+          let high = tocItems.length - 1;
+          let result = 0;
+          while (low <= high) {
+            const mid = (low + high) >> 1;
+            const itemBlock = tocItems[mid].blockIndex ?? -1;
+            if (itemBlock <= activeBlock) {
+              result = mid;
+              low = mid + 1;
+            } else {
+              high = mid - 1;
+            }
+          }
+          return result;
+        }
+
         const scrollTop = scrollEl.scrollTop;
         const positions = headingPositionsRef.current;
 
-        // 如果有 DOM 位置缓存，用精确匹配
+        // 非虚拟模式：如果有 DOM 位置缓存，用精确匹配
         if (positions.size > 0) {
           let bestIdx = 0;
           let bestTop = -1;
@@ -136,7 +170,7 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
         const scrollPercent = Math.min(1, Math.max(0, scrollTop / (sh - ch)));
         return Math.round(scrollPercent * (tocItems.length - 1));
       },
-      [tocItems.length],
+      [tocItems],
     );
 
     // TOC 列表滚动容器 ref
@@ -153,20 +187,22 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
       const scrollEl = scrollContainerRef.current;
       if (!scrollEl || tocItems.length === 0) return;
 
-      // 初始化标题位置缓存
-      cacheHeadingPositions();
+      // 虚拟列表的标题节点并不常驻 DOM，只对非虚拟模式建立 offsetTop 缓存
+      if (tocItems[0]?.blockIndex === undefined) {
+        cacheHeadingPositions();
+      }
 
       let rafId: number | null = null;
 
       const handleScroll = () => {
-        if (isHovering) return;
-
         if (rafId !== null) cancelAnimationFrame(rafId);
         rafId = requestAnimationFrame(() => {
           const idx = computeActiveIndex(scrollEl);
-          setHighlightIndex(idx);
+          setHighlightIndex((prev) => (prev === idx ? prev : idx));
 
-          if (idx < 0) return;
+          if (idx < 0 || isHovering) return;
+          if (lastSyncedTocIndexRef.current === idx) return;
+          lastSyncedTocIndexRef.current = idx;
 
           const tocList = tocListRef.current;
           if (!tocList) return;
@@ -193,7 +229,7 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
       };
     }, [
       scrollContainerRef,
-      tocItems.length,
+      tocItems,
       itemHeight,
       viewportHeight,
       isHovering,
@@ -213,13 +249,13 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
         const tocIdx = tocItems.indexOf(item);
         if (tocIdx >= 0) {
           setHighlightIndex(tocIdx);
-          onActiveTocChange?.(tocIdx);
+          lastSyncedTocIndexRef.current = tocIdx;
         }
 
         // 直接传递 item，让 ReadingArea 决定如何处理
         onScrollToBlock(tocIdx);
       },
-      [onScrollToBlock, onActiveTocChange, tocItems],
+      [onScrollToBlock, tocItems],
     );
 
     const handleItemKeyDown = useCallback(
@@ -265,8 +301,10 @@ const FloatingTOC: React.FC<FloatingTOCProps> = memo(
       return 38;
     };
 
-    // 条件检查必须在所有 Hooks 调用之后
-    if (!scrollContainerRef?.current || tocItems.length === 0) return null;
+    // 条件检查必须在所有 Hooks 调用之后。
+    // 不依赖 scrollContainerRef.current：首次挂载时 ref 尚未赋值，若因此返回 null，
+    // 当 tocItems 已在挂载前生成时没有任何状态变化再触发渲染，目录会一直不显示。
+    if (tocItems.length === 0) return null;
 
     return (
       <>

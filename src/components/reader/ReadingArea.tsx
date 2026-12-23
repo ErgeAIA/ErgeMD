@@ -41,10 +41,6 @@ const ReadingArea = memo(
     const session = useDocumentStore((s) => s.sessions[filePath]);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const virtualMarkdownRef = useRef<VirtualMarkdownViewHandle>(null);
-    const [activeBlockIndex, setActiveBlockIndex] = useState(0);
-    void activeBlockIndex; // 由 FloatingTOC 内部自行计算，保留 state 供内部 scroll 回调使用
-    // 标记是否正在执行 TOC 跳转滚动
-    const isScrollingRef = useRef(false);
     // TOC 点击校准的取消函数
     const cancelCorrectionRef = useRef<(() => void) | null>(null);
     // 文档打开时间戳，用于布局稳定窗口判断
@@ -61,96 +57,6 @@ const ReadingArea = memo(
     // 单一解析源——不再为取 TOC 对全文额外调用一次 parseMarkdownBlocks（审计 M1）
     const [virtualTocItems, setVirtualTocItems] = useState<VirtualTocItem[]>([]);
 
-    // Tab 变为活跃时，立即根据 scroll 位置计算 activeBlockIndex
-    useEffect(() => {
-      if (!isActive) return;
-      const el = scrollContainerRef.current;
-      if (!el) {
-        setActiveBlockIndex(0);
-        return;
-      }
-
-      if (useVirtual) {
-        // 大文档模式：通过 DOM data-index 获取当前可见的第一个 block
-        requestAnimationFrame(() => {
-          const firstVisible = el.querySelector(
-            "[data-index]",
-          ) as HTMLElement | null;
-          if (firstVisible) {
-            const idx = parseInt(
-              firstVisible.getAttribute("data-index") || "0",
-              10,
-            );
-            setActiveBlockIndex(idx);
-          } else {
-            setActiveBlockIndex(0);
-          }
-        });
-      } else {
-        // 小文档模式：通过 scroll 百分比映射为 TOC index
-        const sh = el.scrollHeight - el.clientHeight;
-        if (sh <= 0) {
-          setActiveBlockIndex(0);
-          return;
-        }
-        const percentage = el.scrollTop / sh;
-        const logicalLine = Math.round(percentage * lineCount);
-        const tocItems = useFileStore.getState().tocItems;
-        let idx = 0;
-        for (let i = tocItems.length - 1; i >= 0; i--) {
-          if ((tocItems[i].logicalOffset ?? 0) <= logicalLine) {
-            idx = i;
-            break;
-          }
-        }
-        setActiveBlockIndex(idx);
-      }
-    }, [isActive, useVirtual, content, lineCount]);
-
-    // 小文档模式：通过 scroll 位置计算 activeBlockIndex（映射为 TOC index）
-    useEffect(() => {
-      if (useVirtual) return; // 大文档模式由 VirtualMarkdownView 处理
-      const el = scrollContainerRef.current;
-      if (!el || !content) return;
-
-      let rafId: number | null = null;
-
-      const onScroll = () => {
-        if (rafId !== null) return;
-        rafId = requestAnimationFrame(() => {
-          rafId = null;
-          // 正在执行 TOC 跳转滚动时，忽略 scroll 回调
-          if (isScrollingRef.current) return;
-          const sh = el.scrollHeight - el.clientHeight;
-          if (sh <= 0) return;
-          const percentage = el.scrollTop / sh;
-          const logicalLine = Math.round(percentage * lineCount);
-          const tocItems = useFileStore.getState().tocItems;
-          let idx = 0;
-          for (let i = tocItems.length - 1; i >= 0; i--) {
-            if ((tocItems[i].logicalOffset ?? 0) <= logicalLine) {
-              idx = i;
-              break;
-            }
-          }
-          setActiveBlockIndex(idx);
-        });
-      };
-
-      const onScrollEnd = () => {
-        // 滚动停止，重置状态
-        isScrollingRef.current = false;
-      };
-
-      el.addEventListener("scroll", onScroll, { passive: true });
-      el.addEventListener("scrollend", onScrollEnd, { passive: true });
-      return () => {
-        el.removeEventListener("scroll", onScroll);
-        el.removeEventListener("scrollend", onScrollEnd);
-        if (rafId !== null) cancelAnimationFrame(rafId);
-      };
-    }, [useVirtual, content, lineCount]);
-
     // 通知父组件 scroll 元素已就绪（仅活跃 Tab）
     useEffect(() => {
       if (isActive) {
@@ -160,22 +66,6 @@ const ReadingArea = memo(
         if (isActive) onScrollReady?.(null);
       };
     }, [isActive, onScrollReady]);
-
-    // 添加 scrollend 事件监听，用于重置滚动状态（大文档模式）
-    useEffect(() => {
-      if (!useVirtual) return; // 小文档模式已在上面的 useEffect 中处理
-      const el = scrollContainerRef.current;
-      if (!el) return;
-
-      const onScrollEnd = () => {
-        isScrollingRef.current = false;
-      };
-
-      el.addEventListener("scrollend", onScrollEnd, { passive: true });
-      return () => {
-        el.removeEventListener("scrollend", onScrollEnd);
-      };
-    }, [useVirtual]);
 
     // scroll listener：实时将百分比写入内存缓存
     useEffect(() => {
@@ -279,8 +169,6 @@ const ReadingArea = memo(
                   const SCROLL_OFFSET = config.toc.scrollOffset;
                   // 取消上一次的校准任务
                   cancelCorrectionRef.current?.();
-                  // 开始滚动，标记状态
-                  isScrollingRef.current = true;
 
                   if (useVirtual) {
                     const targetVirtualTocItem = virtualTocItems[tocIndex];
@@ -336,19 +224,6 @@ const ReadingArea = memo(
                     }
                   }
                 }}
-              onActiveTocChange={(tocIndex) => {
-                // 点击 TOC 时立即更新高亮（不等 scroll 回调）
-                if (useVirtual) {
-                  // 虚拟列表模式：通过 virtualTocItems 找到对应的 blockIndex
-                  const targetVirtualTocItem = virtualTocItems[tocIndex];
-                  if (targetVirtualTocItem?.blockIndex !== undefined) {
-                    setActiveBlockIndex(targetVirtualTocItem.blockIndex);
-                  }
-                } else {
-                  // 小文档模式：activeBlockIndex 存的是 TOC index
-                  setActiveBlockIndex(tocIndex);
-                }
-              }}
             />
           </TOCErrorBoundary>
         )}
@@ -385,11 +260,6 @@ const ReadingArea = memo(
                   docVersion={session?.version}
                   scrollContainerRef={scrollContainerRef}
                   onTocReady={setVirtualTocItems}
-                  onActiveBlockChange={(index) => {
-                    // 正在执行 TOC 跳转滚动时，忽略 IntersectionObserver 的回调
-                    if (isScrollingRef.current) return;
-                    setActiveBlockIndex(index);
-                  }}
                 />
               ) : (
                 <MarkdownView content={content} />

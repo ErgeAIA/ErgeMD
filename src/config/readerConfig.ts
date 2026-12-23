@@ -100,7 +100,7 @@ export type ConfigMode = ConfigLevel | "auto";
 export const PresetConfigs: Record<ConfigLevel, ReaderConfig> = {
   low: {
     performance: {
-      virtualThreshold: 1000,
+      virtualThreshold: 2000,
       chunkedThreshold: 10000,
       initialParseLines: 5000,
       chunkSize: 20000,
@@ -141,7 +141,7 @@ export const PresetConfigs: Record<ConfigLevel, ReaderConfig> = {
   },
   medium: {
     performance: {
-      virtualThreshold: 5000,
+      virtualThreshold: 2000,
       chunkedThreshold: 50000,
       initialParseLines: 10000,
       chunkSize: 10000,
@@ -182,7 +182,7 @@ export const PresetConfigs: Record<ConfigLevel, ReaderConfig> = {
   },
   high: {
     performance: {
-      virtualThreshold: 15000,
+      virtualThreshold: 2000,
       chunkedThreshold: 100000,
       initialParseLines: 20000,
       chunkSize: 5000,

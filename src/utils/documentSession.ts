@@ -1,5 +1,4 @@
 import { useDocumentStore } from "@/stores/documentStore";
-import { PresetConfigs } from "@/config/readerConfig";
 import {
   closeDocument,
   openDocument,
@@ -9,11 +8,11 @@ import {
 } from "./documentClient";
 
 /**
- * 大文档走 Rust 文档会话的最小行数：取最高性能档的虚拟阈值（15000），
- * 保证在任何性能档位下虚拟视图都会启用，且小文档继续走原有快路径。
+ * 大文档走 Rust 文档会话的最小行数：与整篇导出容量护栏一致（15000）。
+ * 虚拟阅读阈值独立为 2000：中等规模文档用内存内容 + 虚拟列表即可避免全量 DOM，
+ * 只有超大文档才切换到分页 Rust 会话，避免为普通文档增加分页 IPC 成本。
  */
-export const DOCUMENT_SESSION_MIN_LINES =
-  PresetConfigs.high.performance.virtualThreshold;
+export const DOCUMENT_SESSION_MIN_LINES = 15_000;
 
 const FEATURE_FLAG_KEY = "ergemd:document-session";
 

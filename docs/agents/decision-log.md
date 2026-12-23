@@ -19,6 +19,22 @@ description: >
 
 ---
 
+## DEC-057: 统一自动档位订阅与虚拟渲染阈值，修复 1 万行文档卡顿/TOC 迟滞/滚动跳回
+
+- **日期**：2026-12-23
+- **背景**：用户反馈 388KB / 10,161 行、含 108 个 mermaid 与 455 个标题的测试文档打开严重卡顿、右侧目录生成很慢、滚动不跟随。实机复现定位到三个叠加问题：
+  1. `useActiveConfig` 只订阅 `configLevel`、漏订阅 `autoEffectiveLevel`：自动模式初始默认 medium（阈值 5000）与 `useAutoConfig` 判定 high（阈值 15000）并存，App 按旧阈值跳过 TOC 生成，阅读区按新阈值走 `MarkdownView` 全量渲染（3,022 blocks、14,552 DOM 节点）；
+  2. 滚动时产生长任务触发自动降级 high→medium，阅读区随状态更新重渲染并切到 `VirtualMarkdownView`，整棵 DOM 换掉导致 `scrollTop` 重置为 0、TOC 此时才出现；同时 `ReadingArea` 在虚拟模式每次滚动都 `setActiveBlockIndex`，使 `VirtualMarkdownView` 每帧重渲染；
+  3. `FloatingTOC` 用一次性 offsetTop 缓存计算虚拟模式高亮（虚拟滚动下标题节点反复卸载，缓存失效），且渲染期用 `scrollContainerRef.current` 判空导致 `tocItems` 先于挂载生成时目录不显示；三档 `virtualThreshold` 不同也会在自动降级时切换渲染模式。
+- **决策**：
+  - `useActiveConfig` 同时订阅 `configLevel` 与 `autoEffectiveLevel` 并 memo，保证 App/ReadingArea/FloatingTOC 使用同一份生效配置；
+  - 三档 `virtualThreshold` 统一为 2000（与阅读区注释一致），消除自动降级时切换渲染模式的路径；`DOCUMENT_SESSION_MIN_LINES` 显式固定为 15000（与导出护栏对齐），2000–14999 行用内存内容 + 虚拟列表，≥15000 行走 Rust 分页会话；
+  - 移除 `ReadingArea` / `VirtualMarkdownView` 的滚动 active block 状态回调，避免每帧重渲染；`FloatingTOC` 虚拟模式改用渲染窗口 `[data-index]` 定位当前 block 并按 `blockIndex` 二分 TOC，非虚拟模式用 `[data-toc-id]` 缓存；去掉渲染期对 `scrollContainerRef.current` 的依赖，并在高亮索引未变化时跳过 TOC 列表平滑滚动。
+- **验证**：修复后 release 实机打开该文档：首帧即虚拟视图，DOM 稳定在约 565 节点（修复前 14,552），TOC 约 1.1s 就绪（修复前需滚动/降级后才出现），滚动不重置位置且目录高亮随滚动更新；稳定态 renderer 私有内存 57.2MB（修复前 221.6MB），总私有内存 376.7MB（修复前 395.7MB）。小文档实测目录首帧显示、滚动高亮正常。新增 `useActiveConfig` 2 条测试，全量 468 条测试、lint、tsc/build、文档/契约门禁全部通过。
+- **取舍**：虚拟阈值统一后低档设备的虚拟化起点由 1000 提高到 2000，但低档仍保留更小的 overscan/缓存/分块；这样做换取自动降级不再中途切换渲染模式，避免滚动位置丢失和整页重挂载。
+
+---
+
 ## DEC-056: 大文档整篇导出采用 15,000 行容量护栏（C10 收口）
 
 - **日期**：2026-12-23
