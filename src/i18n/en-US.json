@@ -187,7 +187,7 @@
     "saveSuccess": "Saved successfully",
     "saveFailed": "Save failed",
     "filePathLost": "File disconnected. Please reopen it.",
-    "linkUpdated": "Link updated (current session only)",
+    "linkUpdated": "Link updated",
     "unsavedWarning": "You have unsaved changes. Are you sure you want to close?",
     "unsaved": "Unsaved",
     "synced": "Synced"

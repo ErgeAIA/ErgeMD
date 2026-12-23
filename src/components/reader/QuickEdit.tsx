@@ -42,14 +42,14 @@ const QuickEdit: React.FC<QuickEditProps> = memo(
           computeSourceEditorHeight(textRef.current, {
             minHeight: 140,
             maxHeight: 460,
-          }) + 92;
+          }) + 112;
         const top = Math.max(
           16,
           Math.min(rect.top, windowHeight - estimatedHeight - 16),
         );
         const maxEditorHeight = Math.max(
           140,
-          Math.min(460, windowHeight - top - 104),
+          Math.min(460, windowHeight - top - 124),
         );
 
         setPosition({ top, left, width, maxEditorHeight });
@@ -103,44 +103,19 @@ const QuickEdit: React.FC<QuickEditProps> = memo(
           overflow: "hidden",
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            padding: "8px 12px",
-            borderBottom: "1px solid var(--divider)",
-          }}
-        >
-          <span
-            style={{
-              padding: "2px 8px",
-              borderRadius: "4px",
-              background: "var(--hover-bg-subtle)",
-              color: "var(--accent-cyan)",
-              fontSize: "11px",
-              fontWeight: 600,
-            }}
-          >
-            Markdown
-          </span>
+        <div className="editor-toolbar">
+          <span className="editor-badge">Markdown</span>
           {lineRange && (
-            <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
+            <span className="editor-range">
               L{lineRange.startLine + 1}–{currentEndLine}
             </span>
           )}
-          <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-            {dirty ? t("quickEdit.unsaved") : t("quickEdit.synced")}
-          </span>
           <span
-            style={{
-              marginLeft: "auto",
-              fontSize: "11px",
-              color: "var(--text-muted)",
-            }}
+            className={`editor-status${dirty ? " editor-status-dirty" : ""}`}
           >
-            Ctrl+Enter / Esc
+            {dirty ? `● ${t("quickEdit.unsaved")}` : t("quickEdit.synced")}
           </span>
+          <span className="editor-toolbar-hint">Ctrl+Enter / Esc</span>
         </div>
 
         <div style={{ padding: "8px" }}>
@@ -158,35 +133,18 @@ const QuickEdit: React.FC<QuickEditProps> = memo(
           />
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "flex-end",
-            gap: "8px",
-            padding: "8px 12px",
-            borderTop: "1px solid var(--divider)",
-          }}
-        >
+        <div className="editor-actions">
           <button
+            type="button"
             onClick={handleCancel}
-            className="rounded text-sm border-none cursor-pointer"
-            style={{
-              background: "var(--hover-bg)",
-              color: "var(--text-secondary)",
-              padding: "5px 12px",
-            }}
+            className="editor-action-btn editor-action-btn-secondary"
           >
             {t("common.cancel")}
           </button>
           <button
+            type="button"
             onClick={handleSave}
-            className="rounded text-sm border-none cursor-pointer"
-            style={{
-              background: "var(--accent-cyan)",
-              color: "var(--bg-page)",
-              padding: "5px 12px",
-            }}
+            className="editor-action-btn editor-action-btn-primary"
           >
             {t("common.save")}
           </button>

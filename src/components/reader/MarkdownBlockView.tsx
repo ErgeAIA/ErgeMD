@@ -429,7 +429,14 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
           );
         },
         a(props: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
-          return <ContextMenuLink {...props} />;
+          return (
+            <ContextMenuLink
+              {...props}
+              blockRaw={block.raw}
+              blockStartLine={block.startLine}
+              blockEndLine={block.endLine}
+            />
+          );
         },
         blockquote(
           props: React.HTMLAttributes<HTMLQuoteElement> & {
@@ -544,7 +551,14 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
           );
         },
         img(props: React.ImgHTMLAttributes<HTMLImageElement>) {
-          return <ContextMenuImage {...props} />;
+          return (
+            <ContextMenuImage
+              {...props}
+              blockRaw={block.raw}
+              blockStartLine={block.startLine}
+              blockEndLine={block.endLine}
+            />
+          );
         },
         code(
           props: React.HTMLAttributes<HTMLElement> & {
@@ -581,7 +595,15 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
 
           const language = match[1];
           const codeString = String(children).replace(/\n$/, "");
-          return <CodeBlock language={language} code={codeString} />;
+          return (
+            <CodeBlock
+              language={language}
+              code={codeString}
+              raw={block.raw}
+              startLine={block.startLine}
+              endLine={block.endLine}
+            />
+          );
         },
         pre(
           props: React.HTMLAttributes<HTMLPreElement> & {
@@ -773,7 +795,7 @@ const MarkdownBlockView: React.FC<MarkdownBlockViewProps> = memo(
           );
         },
       }),
-      [paragraphSpacing, block.raw],
+      [paragraphSpacing, block.raw, block.startLine, block.endLine],
     );
 
     const components = useMemo(

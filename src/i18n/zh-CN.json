@@ -187,7 +187,7 @@
     "saveSuccess": "保存成功",
     "saveFailed": "保存失败",
     "filePathLost": "文件已失联,请重新打开",
-    "linkUpdated": "链接已更新（仅当前会话）",
+    "linkUpdated": "链接已更新",
     "unsavedWarning": "有未保存的修改，确定要关闭吗？",
     "unsaved": "未保存",
     "synced": "已同步"

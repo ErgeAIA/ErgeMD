@@ -3,23 +3,35 @@ import { getImageContextMenuItems } from "@/components/context-menu/ImageContext
 import Portal from "@/components/Portal";
 import { useContextMenu } from "@/hooks/useContextMenu";
 import { useQuickEdit } from "@/hooks/useQuickEdit";
+import i18n from "@/i18n";
 import { useFileStore } from "@/stores/fileStore";
 import { useReaderStore } from "@/stores/readerStore";
+import { saveEditedBlockRaw } from "@/utils/blockEditSave";
+import { replaceImageInRaw } from "@/utils/markdownSourceEdit";
 import { invoke } from "@tauri-apps/api/core";
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ImageEditModal from "./ImageEditModal";
 
-type ContextMenuImageProps = React.ImgHTMLAttributes<HTMLImageElement>;
+interface ContextMenuImageProps
+  extends React.ImgHTMLAttributes<HTMLImageElement> {
+  blockRaw?: string;
+  blockStartLine?: number;
+  blockEndLine?: number;
+}
 
 const DEFAULT_PLACEHOLDER_HEIGHT = 200;
 
 const ContextMenuImage: React.FC<ContextMenuImageProps> = memo((props) => {
   const { t } = useTranslation();
-  const { src, alt, ...rest } = props;
+  const { src, alt, blockRaw, blockStartLine, blockEndLine, ...rest } = props;
   const setPreviewImage = useReaderStore((s) => s.setPreviewImage);
   const currentFilePath = useFileStore((s) => s.currentFilePath);
-  const [resolvedSrc, setResolvedSrc] = useState(src ?? "");
+  const [appliedSrc, setAppliedSrc] = useState<string | null>(null);
+  const [appliedAlt, setAppliedAlt] = useState<string | null>(null);
+  const markdownSrc = appliedSrc ?? src ?? "";
+  const displayAlt = appliedAlt ?? alt ?? "";
+  const [resolvedSrc, setResolvedSrc] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -36,15 +48,20 @@ const ContextMenuImage: React.FC<ContextMenuImageProps> = memo((props) => {
   const wrapperRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    if (!src) {
+    setAppliedSrc(null);
+    setAppliedAlt(null);
+  }, [src, alt, blockRaw]);
+
+  useEffect(() => {
+    if (!markdownSrc) {
       setResolvedSrc("");
       setIsLoading(false);
       setLoadError(false);
       return;
     }
 
-    if (src.startsWith("data:")) {
-      setResolvedSrc(src);
+    if (markdownSrc.startsWith("data:")) {
+      setResolvedSrc(markdownSrc);
       setIsLoading(false);
       setLoadError(false);
       return;
@@ -53,45 +70,43 @@ const ContextMenuImage: React.FC<ContextMenuImageProps> = memo((props) => {
     setIsLoading(true);
     setLoadError(false);
 
-    if (src.startsWith("http")) {
+    if (markdownSrc.startsWith("http")) {
       const fetchRemoteImage = async () => {
         try {
-          const dataUrl = await invoke<string>("fetch_remote_image_as_data_url", {
-            url: src,
-          });
+          const dataUrl = await invoke<string>(
+            "fetch_remote_image_as_data_url",
+            { url: markdownSrc },
+          );
           setResolvedSrc(dataUrl);
           setIsLoading(false);
         } catch (err) {
           console.error("Failed to fetch remote image via backend:", err);
-          // Fallback: try loading directly in WebView
-          setResolvedSrc(src);
+          setResolvedSrc(markdownSrc);
           setIsLoading(false);
-          // handleError will be triggered by <img onError> if direct load also fails
         }
       };
-      fetchRemoteImage();
+      void fetchRemoteImage();
       return;
     }
 
-    // Local relative path
     const loadLocalImage = async () => {
       try {
         const dataUrl = await invoke<string>("read_image_as_data_url", {
           basePath: currentFilePath,
-          relativePath: src,
+          relativePath: markdownSrc,
         });
         setResolvedSrc(dataUrl);
         setIsLoading(false);
       } catch (err) {
         console.error("Failed to load local image:", err);
-        setResolvedSrc(src);
+        setResolvedSrc(markdownSrc);
         setLoadError(true);
         setIsLoading(false);
       }
     };
 
-    loadLocalImage();
-  }, [src, currentFilePath]);
+    void loadLocalImage();
+  }, [markdownSrc, currentFilePath]);
 
   const handleLoad = () => {
     setIsLoading(false);
@@ -105,15 +120,14 @@ const ContextMenuImage: React.FC<ContextMenuImageProps> = memo((props) => {
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    
-    // 检测图片是否在链接中，以及是否能找到包含 data-raw 的父元素
-    const isInsideLink = wrapperRef.current?.closest('a') !== null;
-    const hasRawParent = wrapperRef.current?.closest('[data-raw]') !== null;
-    
+
+    const isInsideLink = wrapperRef.current?.closest("a") !== null;
+    const hasRawParent = wrapperRef.current?.closest("[data-raw]") !== null;
+
     const items = getImageContextMenuItems(
       {
         imageUrl: resolvedSrc,
-        imageAlt: alt || "",
+        imageAlt: displayAlt,
         onCopyImage: () => {
           const img = new Image();
           img.crossOrigin = "anonymous";
@@ -140,19 +154,18 @@ const ContextMenuImage: React.FC<ContextMenuImageProps> = memo((props) => {
           window.open(resolvedSrc, "_blank");
         },
         onCopyImagePath: () => {
-          navigator.clipboard.writeText(resolvedSrc);
+          navigator.clipboard.writeText(markdownSrc);
         },
         onEditImage: () => {
           hideContextMenu();
-          setCurrentSrc(resolvedSrc);
-          setCurrentAlt(alt || "");
+          setCurrentSrc(markdownSrc);
+          setCurrentAlt(displayAlt);
           setShowEditModal(true);
         },
       },
       t,
     );
-    
-    // 如果在链接中且有 data-raw 父元素，添加编辑整段源码选项
+
     if (isInsideLink && hasRawParent) {
       items.push({ id: "sep3", separator: true });
       items.push({
@@ -163,19 +176,74 @@ const ContextMenuImage: React.FC<ContextMenuImageProps> = memo((props) => {
           if (wrapperRef.current) {
             startEdit(wrapperRef.current);
           }
-        }
+        },
       });
     }
-    
+
     showContextMenu(e, items);
   };
 
-  const handleSaveImage = useCallback((newSrc: string, newAlt: string) => {
-    setShowEditModal(false);
-    setCurrentSrc(newSrc);
-    setCurrentAlt(newAlt);
-    setResolvedSrc(newSrc);
-  }, []);
+  const handleSaveImage = useCallback(
+    async (newSrc: string, newAlt: string): Promise<boolean> => {
+      const { addToast } = useReaderStore.getState();
+      if (!blockRaw) {
+        addToast({ type: "error", message: i18n.t("quickEdit.noMatch") });
+        return false;
+      }
+      if (newSrc === currentSrc && newAlt === currentAlt) {
+        setShowEditModal(false);
+        return true;
+      }
+
+      const newRaw = replaceImageInRaw(
+        blockRaw,
+        currentAlt,
+        currentSrc,
+        newAlt,
+        newSrc,
+      );
+      if (newRaw === blockRaw) {
+        addToast({ type: "warning", message: i18n.t("quickEdit.noMatch") });
+        return false;
+      }
+
+      const result = await saveEditedBlockRaw({
+        raw: blockRaw,
+        newRaw,
+        startLine: blockStartLine,
+        endLine: blockEndLine,
+      });
+      if (result === "saved") {
+        setAppliedSrc(newSrc);
+        setAppliedAlt(newAlt);
+        setShowEditModal(false);
+        addToast({
+          type: "success",
+          message: i18n.t("quickEdit.saveSuccess"),
+        });
+        return true;
+      }
+      if (result === "unchanged") {
+        setShowEditModal(false);
+        return true;
+      }
+      addToast({
+        type: "error",
+        message:
+          result === "missing"
+            ? i18n.t("quickEdit.filePathLost")
+            : i18n.t("quickEdit.saveFailed"),
+      });
+      return false;
+    },
+    [
+      blockRaw,
+      blockEndLine,
+      blockStartLine,
+      currentAlt,
+      currentSrc,
+    ],
+  );
 
   const handleCancelEdit = useCallback(() => {
     setShowEditModal(false);
@@ -219,12 +287,12 @@ const ContextMenuImage: React.FC<ContextMenuImageProps> = memo((props) => {
               fontSize: "13px",
             }}
           >
-            {t("image.loadFailed")}
+            {i18n.t("image.loadFailed")}
           </span>
         ) : (
           <img
             src={resolvedSrc}
-            alt={alt || ""}
+            alt={displayAlt}
             loading="lazy"
             decoding="async"
             onLoad={handleLoad}

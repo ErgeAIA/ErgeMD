@@ -188,6 +188,7 @@ rect[style*="fill:#"] { fill: ${chartSurface1} !important; }
 interface PlantUMLDiagramProps {
   chart: string;
   onEdit?: () => void;
+  hideHint?: boolean;
 }
 
 let plantumlModulePromise: Promise<any> | null = null;
@@ -216,7 +217,7 @@ const ensureVizGlobal = (): Promise<void> => {
 };
 
 const PlantUMLDiagram: React.FC<PlantUMLDiagramProps> = memo(
-  ({ chart, onEdit }) => {
+  ({ chart, onEdit, hideHint = false }) => {
     const [svgHtml, setSvgHtml] = useState("");
     const [error, setError] = useState(false);
     const [isVisible, setIsVisible] = useState(false);
@@ -385,7 +386,7 @@ const PlantUMLDiagram: React.FC<PlantUMLDiagramProps> = memo(
                   setShowPreview(true);
                 }
               }}
-              data-hint={t("chart.clickToZoom")}
+              data-hint={hideHint ? undefined : t("chart.clickToZoom")}
             />
           )}
         </div>

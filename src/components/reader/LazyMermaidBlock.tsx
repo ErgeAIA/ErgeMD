@@ -235,62 +235,34 @@ const LazyMermaidBlock: React.FC<LazyMermaidBlockProps> = memo(
             }}
           >
             <div
-              className="flex items-center gap-3 px-4 py-2"
+              className="editor-toolbar"
               style={{
-                borderBottom: "1px solid var(--divider)",
                 position: "sticky",
                 top: 0,
                 zIndex: 1,
                 background: "var(--bg-code, #16162A)",
               }}
             >
+              <span className="editor-badge">Mermaid</span>
               <span
-                style={{
-                  padding: "2px 8px",
-                  borderRadius: 4,
-                  background: "var(--hover-bg-subtle)",
-                  color: "var(--accent-cyan)",
-                  fontSize: 11,
-                  fontWeight: 600,
-                }}
+                className={`editor-status${hasUnsaved ? " editor-status-dirty" : ""}`}
               >
-                Mermaid
+                {hasUnsaved
+                  ? `● ${t("quickEdit.unsaved")}`
+                  : t("quickEdit.synced")}
               </span>
-              <span
-                className="text-xs"
-                style={{ color: "var(--text-muted)" }}
-              >
-                {hasUnsaved ? (
-                  <span style={{ color: "var(--accent-amber, #f59e0b)" }}>
-                    ● {t("quickEdit.unsaved")}
-                  </span>
-                ) : (
-                  t("quickEdit.synced")
-                )}
-              </span>
-              <span
-                className="text-xs"
-                style={{ marginLeft: "auto", color: "var(--text-muted)" }}
-              >
-                Ctrl+Enter / Esc
-              </span>
+              <span className="editor-toolbar-hint">Ctrl+Enter / Esc</span>
               <button
+                type="button"
                 onClick={handleCancel}
-                className="px-3 py-1.5 text-sm rounded border-none cursor-pointer"
-                style={{
-                  background: "var(--hover-bg)",
-                  color: "var(--text-secondary)",
-                }}
+                className="editor-action-btn editor-action-btn-secondary"
               >
                 {t("common.cancel")}
               </button>
               <button
+                type="button"
                 onClick={handleSave}
-                className="px-3 py-1.5 text-sm rounded border-none cursor-pointer"
-                style={{
-                  background: "var(--accent-cyan)",
-                  color: "var(--bg-page)",
-                }}
+                className="editor-action-btn editor-action-btn-primary"
               >
                 {t("common.save")}
               </button>
@@ -312,18 +284,25 @@ const LazyMermaidBlock: React.FC<LazyMermaidBlockProps> = memo(
               />
             </div>
             <div
-              className="px-4 pb-4 pt-1"
               style={{
+                padding: "10px 12px 14px",
                 borderTop: "1px solid var(--divider)",
+                maxWidth: "100%",
+                minWidth: 0,
+                overflowX: "auto",
               }}
             >
               <div
-                className="text-xs my-2"
-                style={{ color: "var(--text-muted)" }}
+                style={{
+                  marginBottom: 8,
+                  fontSize: 12,
+                  lineHeight: 1.4,
+                  color: "var(--text-muted)",
+                }}
               >
                 {t("reader.preview")}
               </div>
-              <MermaidDiagram chart={editCode} />
+              <MermaidDiagram chart={editCode} hideHint fitWidth />
             </div>
           </div>
         </>

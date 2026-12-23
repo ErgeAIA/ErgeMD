@@ -298,6 +298,8 @@ const isLightTheme = (bgColor: string, explicitIsLight?: boolean): boolean => {
 interface MermaidDiagramProps {
   chart: string;
   onEdit?: () => void;
+  hideHint?: boolean;
+  fitWidth?: boolean;
 }
 
 /**
@@ -1500,7 +1502,7 @@ ${selector} .packetTitle {
 const UNSUPPORTED_DIAGRAM_TYPES = new Set<string>([]);
 
 const MermaidDiagram: React.FC<MermaidDiagramProps> = memo(
-  ({ chart, onEdit }) => {
+  ({ chart, onEdit, hideHint = false, fitWidth = false }) => {
     const [svgHtml, setSvgHtml] = useState("");
     const [error, setError] = useState(false);
     const [isVisible, setIsVisible] = useState(false);
@@ -3389,9 +3391,13 @@ const MermaidDiagram: React.FC<MermaidDiagramProps> = memo(
             ref={containerRef}
             className="mermaid"
             style={{
-              margin: "1.5em -1.5em",
-              width: "calc(100% + 3em)",
-              maxWidth: "none",
+              ...(fitWidth
+                ? { margin: "0", width: "100%", maxWidth: "100%" }
+                : {
+                    margin: "1.5em -1.5em",
+                    width: "calc(100% + 3em)",
+                    maxWidth: "none",
+                  }),
               overflowX: "auto",
               overflowY: "hidden",
               letterSpacing: "normal",
@@ -3408,7 +3414,7 @@ const MermaidDiagram: React.FC<MermaidDiagramProps> = memo(
               }
             }}
             onContextMenu={handleContextMenu}
-            data-hint={t("chart.clickToZoom")}
+            data-hint={hideHint ? undefined : t("chart.clickToZoom")}
           />
         );
       }
@@ -3425,9 +3431,13 @@ const MermaidDiagram: React.FC<MermaidDiagramProps> = memo(
           ref={containerRef}
           className="mermaid"
           style={{
-            margin: "1.5em -1.5em",
-            width: "calc(100% + 3em)",
-            maxWidth: "none",
+            ...(fitWidth
+              ? { margin: "0", width: "100%", maxWidth: "100%" }
+              : {
+                  margin: "1.5em -1.5em",
+                  width: "calc(100% + 3em)",
+                  maxWidth: "none",
+                }),
             overflowX: "auto",
             overflowY: "hidden",
             letterSpacing: "normal",
@@ -3443,7 +3453,7 @@ const MermaidDiagram: React.FC<MermaidDiagramProps> = memo(
             }
           }}
           onContextMenu={handleContextMenu}
-          data-hint={t("chart.clickToZoom")}
+          data-hint={hideHint ? undefined : t("chart.clickToZoom")}
         />
         {showPreview &&
           createPortal(
