@@ -46,6 +46,7 @@ import i18n from "./i18n";
 import type { DirListing, FileNode, TabInfo } from "./types";
 import { exportHtml } from "./utils/export";
 import { exportDocx } from "./utils/exportDocx";
+import { guardFullExportSize } from "./utils/exportLimits";
 import { exportPdf, exportPdfGrayscale } from "./utils/exportPdf";
 import { queryActiveMarkdownBody } from "./utils/domUtils";
 import { cacheWordCount, flushAllReadingProgress } from "./utils/readingProgress";
@@ -698,6 +699,7 @@ function App() {
           });
         },
         onExportDocx: () => {
+          if (!guardFullExportSize()) return;
           getExportableMarkdown()
             .then((content) => exportDocx(content || "", currentDocxDefaultPath()))
             .catch(() => {
@@ -938,6 +940,7 @@ function App() {
     onToggleFullscreen: toggleFullscreen,
     onExportHtml: () => exportHtml().catch(() => {}),
     onExportDocx: () => {
+      if (!guardFullExportSize()) return;
       getExportableMarkdown()
         .then((content) => exportDocx(content || "", currentDocxDefaultPath()))
         .catch(() => {});

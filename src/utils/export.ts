@@ -4,6 +4,7 @@ import { useFileStore } from "@/stores/fileStore";
 import { useReaderStore } from "@/stores/readerStore";
 import { decodeBlockDataRaw } from "@/utils/quickEditLines";
 import { buildExportStyles } from "./exportStyles";
+import { guardFullExportSize } from "./exportLimits";
 import { queryActiveMarkdownBody } from "./domUtils";
 import {
   isHighlighterLoaded,
@@ -405,6 +406,7 @@ export async function captureExportDocument(
 }
 
 export async function exportHtml(options: ExportHtmlOptions = {}): Promise<void> {
+  if (!guardFullExportSize()) return;
   const fileStore = useFileStore.getState();
   const defaultFileName = fileStore.currentFilePath
     ? fileStore.currentFilePath.split(/[/\\]/).pop()?.replace(/\.[^.]+$/, "") || "export"

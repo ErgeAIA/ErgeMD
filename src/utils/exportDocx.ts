@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
+import { countLines } from "./autoConfig";
+import { guardFullExportSize } from "./exportLimits";
 
 export async function exportDocx(
   markdownContent: string,
@@ -8,6 +10,7 @@ export async function exportDocx(
   if (!markdownContent) {
     throw new Error("No markdown content found");
   }
+  if (!guardFullExportSize(countLines(markdownContent))) return;
 
   const filePath = await save({
     filters: [{ name: "Word", extensions: ["docx"] }],

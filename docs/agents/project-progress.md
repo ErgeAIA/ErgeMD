@@ -2,7 +2,7 @@
 title: Project Progress
 type: project-progress
 project: ErgeMD
-updated: 2026-12-09
+updated: 2026-12-23
 description: >
   项目开发进度实时记录：阶段、分支、代码状态、最近进展。每次会话更新。
   AI 在本文件新增进展或修改当前状态后，必须同步更新 frontmatter 的 updated 字段为当日日期（YYYY-MM-DD）。
@@ -17,6 +17,7 @@ description: >
 
 ## 当前状态
 
+- **2026-12-23 · 大文档导出内存实测与 C10 容量护栏收口（DEC-056）**：实测 HTML 全量导出：1MB / 2.8 万行峰值 817.8MB（耗时 5.0s）、5MB / 14 万行峰值 **2,769.1MB**（renderer 2,575.2MB、耗时 32.5s、输出 HTML 30.3MB）、14,999 行 554KB 峰值 780.9MB；随规模线性增长，100MB 级全量 DOM 导出必然 OOM。已落实统一护栏 `FULL_EXPORT_LINE_LIMIT = 15000`：HTML/PDF（含灰度）/DOCX 导出前检查当前文档行数（优先用 Rust 会话 `lineCount`），超限 Toast 提示并中止，不进入全量渲染/全文抓取；100MB `large.md` 触发护栏耗时 6ms、renderer 仅 62.1→62.5MB、DOM 518 节点。验证：`exportLimits` 4 条 + `exportPdf` 4 条单测、全量 tsc/lint/test/契约通过。**未验证**：允许阈值以下的非分页导出完整写盘（原生保存对话框需人工确认；实测已进入导出渲染且内存峰值 780.9MB）。
 - **2026-12-09 · sccache 接入评估收口：默认关闭，显式 opt-in（DEC-055 / BUG-088）**：`scripts/dev.ps1` 与 `scripts/dev.sh` 已加入共享 sccache 的注入、预启动与环境变量清理逻辑，但**默认不启用**——本机 ErgeMD 目录上连续复现 `rustc` 子进程 `ExitStatus(5)`（stdout/stderr 全空），同一 server 在已有 target 上可编译、在全新 target 上必败，不能把缓存工具变成构建单点故障。仅设置 `ERGEMD_USE_SCCACHE=1` 时启用，`ERGEMD_NO_SCCACHE=1` 始终可强制跳过；另加 `ERGEMD_DEV_DRY_RUN=1` 供自检。**验证**：PowerShell 7 AST + 两个脚本 dry-run（默认关闭 / 显式启用）通过；无缓存 `cargo check --lib` EXIT=0（52.9s）；**ErgeMD 共享缓存复用未证明，未默认启用**。
 - **2026-12-09 · 跨项目端口清单落地**：在代码目录 `targets/PORTS.md` 建立 6 个 Tauri 项目 + sccache 共享服务的端口登记表，明确 `1420` 三项目冲突、`1421` 与 host 模式 HMR 冲突的现状，并写入新项目端口登记规则；未改任何项目现有端口。
 - **当前分支**：main（v0.7.3 已发布；历史分支 `docs/agent-text-audit` 已合并删除）

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { captureExportDocument } from "./export";
+import { guardFullExportSize } from "./exportLimits";
 import { useFileStore } from "@/stores/fileStore";
 import { useDocumentStore } from "@/stores/documentStore";
 import { useReaderStore } from "@/stores/readerStore";
@@ -18,6 +19,7 @@ async function doExportPdf(grayscale: boolean): Promise<void> {
     useReaderStore.getState().addToast({ type: "error", message: "没有可导出的内容" });
     return;
   }
+  if (!guardFullExportSize()) return;
 
   // macOS / Linux 暂未实现原生 PDF 导出（v0.4.0 走系统打印对话框）
   // 这里在执行 export_pdf 命令之前先弹 Toast 给用户引导
